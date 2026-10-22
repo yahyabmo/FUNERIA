@@ -1,0 +1,30 @@
+# Depuis Funeria_V2. Les autres options heritent des valeurs du lanceur.
+source:
+  manifest: examples/manifest_SP141_US2187_640.yaml
+region:
+  mode: full
+  y: null
+  x: null
+  anchor_z: 320
+objects:
+  # Les quatre points du manifeste sont conserves ; count/selection ne s'appliquent pas.
+  mode: existing
+evaluation:
+  mode: none
+engine_config: configs/sam2.yaml
+engine_overrides:
+  backend:
+    device: cuda
+    precision: float32
+    offload_state: true
+    cache_size: 2
+  prediction:
+    save_logits: false
+    export_tiff: true
+limits:
+  max_frames: 640
+  max_output_gb: 10.0
+output:
+  root: runs/comparison_640
+  name: null
+action: run

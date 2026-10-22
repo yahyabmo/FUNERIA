@@ -1,0 +1,24 @@
+# Meme grille reduite que le pipeline historique ; pas le TIFF natif de la V2.
+# QYX dans l'en-tete TIFF est interprete spatialement comme ZYX, selon le
+# pretraitement historique documente par SP141_US2187_image_640.json.
+schema_version: 1
+episode_id: SP141_US2187_full_640_development
+specimen_id: SP141_US2187
+volume_id: SP141_US2187_image_640
+split: development
+spacing_zyx: null
+unit: null
+image:
+  path: ../../FUNERIA/data/SP141_US2187_image_640.tif
+  axes: ZYX
+  shape_zyx: [640, 640, 640]
+  series: 0
+crop:
+  z: [0, 640]
+  y: [0, 640]
+  x: [0, 640]
+anchor_z: 320
+prompts: prompts_SP141_US2187_640_z320.json
+# Pas de metriques avant confirmation de l'exhaustivite et de la validite.
+# Les points fournis proviennent uniquement du masque sur l'ancrage.
+annotation: null

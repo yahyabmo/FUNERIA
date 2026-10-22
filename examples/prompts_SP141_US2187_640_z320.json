@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "coordinates": "input_tiff_pixels_xy",
+  "objects": [
+    {"object_id": 246, "z": 320, "origin": "simulated_from_gt", "points": [[191, 347]], "labels": [1]},
+    {"object_id": 45, "z": 320, "origin": "simulated_from_gt", "points": [[579, 356]], "labels": [1]},
+    {"object_id": 46, "z": 320, "origin": "simulated_from_gt", "points": [[346, 90]], "labels": [1]},
+    {"object_id": 57, "z": 320, "origin": "simulated_from_gt", "points": [[360, 503]], "labels": [1]}
+  ],
+  "generation": {
+    "source_mask": "../../FUNERIA/data/SP141_US2187_masks_640.tif",
+    "source_z": 320,
+    "shape_zyx": [640, 640, 640],
+    "selection": "spatial",
+    "min_area": 50,
+    "method": "max_distance_to_background_in_anchor_label",
+    "note": "Points verifies sur la coupe 320 seulement ; valeurs float32 finies, entieres et positives. Aucun label query consulte pour choisir les points. Identifiants de labels, pas une validation anatomique."
+  }
+}
