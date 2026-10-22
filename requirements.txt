@@ -1,0 +1,5 @@
+# Installer depuis la racine : python -m pip install -r requirements.txt
+# Les bibliotheques du coeur sont declarees une seule fois dans pyproject.toml :
+# NumPy, tifffile, Pillow, PyYAML, psutil et SciPy.
+# Le backend toy ne necessite ni PyTorch ni GPU.
+-e .

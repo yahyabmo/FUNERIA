@@ -1,0 +1,5 @@
+# Cloner external/sam2 et installer PyTorch/torchvision CPU ou CUDA AVANT.
+# Voir LANCEMENT.md. SAM2 declare ses propres dependances (torch, torchvision,
+# hydra-core, iopath, tqdm...). Aucun depot tiers n'est recopie dans Git.
+-r requirements.txt
+-e ./external/sam2
