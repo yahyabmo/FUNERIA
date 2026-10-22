@@ -1,0 +1,76 @@
+# Une seule configuration pour changer la région, les objets, le modèle et le protocole.
+# À lancer depuis la racine de Funeria_V2. Aucun fichier source n'est modifié.
+# Les chemins ci-dessous sont relatifs au répertoire de lancement, PAS à ce YAML.
+source:
+  # Réutilise l'identité du volume, sa géométrie et les déclarations d'annotation.
+  # Le crop/prompts du manifeste ne sont plus à modifier manuellement pour chaque run.
+  manifest: examples/manifest_SP141_US2187_inference.yaml
+  # Facultatif si le manifeste contient déjà annotation. Requis pour GT si annotation=null.
+  mask: data/SP141_US2187_masks.tif
+  mask_axes: null        # Hérite de l'annotation, sinon de l'image : même grille déclarée.
+  mask_series: null      # Hérite de l'annotation, sinon de l'image.
+
+region:
+  mode: centered        # centered | bounds | full (full = toute la profondeur Z)
+  center_z: 320         # null = ancien anchor_z du manifeste
+  depth: 80             # Nombre de coupes CONSÉCUTIVES, pas le nombre de blocs ni un stride.
+  z_bounds: null        # mode=bounds : [début inclus, fin exclue]
+  y: null              # null = tout Y ; sinon [début, fin[
+  x: null              # null = tout X ; sinon [début, fin[
+  anchor_z: null       # null = center_z (centered), milieu du bloc (bounds/full).
+
+objects:
+  mode: gt_points       # gt_points | gt_boxes | existing (prompts du manifeste source)
+  count: 12             # Au plus N labels admissibles ; null = tous sur l'ancrage.
+  min_area: 50          # Pixels sur l'ANCRAGE seulement ; réglage exploratoire.
+  selection: spatial    # spatial | largest | random | ids
+  ids: null             # selection=ids : ex. [20,110,221], avec count=null ou 3.
+  seed: 0               # Utilisé par selection=random ; permutation reproductible.
+  require_count: false  # true : erreur si N objets ne sont pas disponibles.
+  label_policy: positive # positive : >0 = os et 0 = fond ; ignore hérité. À confirmer.
+                         # declared : n'utiliser que labels.foreground du manifeste.
+                         # existing préserve tous les prompts ; count/selection n'y agissent pas.
+
+evaluation:
+  mode: inherit         # inherit | none | prompted
+  # inherit : évalue si une annotation est décrite dans le manifeste source.
+  # prompted : exige cette annotation. Ne prétend jamais la créer depuis le nom du mask.
+  # exhaustive/validity sont toujours hérités, jamais devinés.
+
+# Garde ta configuration déjà fonctionnelle : checkpoint, CPU/GPU, prétraitement, MLflow.
+engine_config: configs/sam2.yaml
+engine_overrides: {}     # Remplacements optionnels, ex. {backend: {device: cpu}}
+
+limits:
+  max_frames: null       # Plafond facultatif. Le max_frames du runner est synchronisé au crop.
+  max_output_gb: 20.0    # Garde-fou DISQUE estimé, pas mémoire ; null = désactivé.
+
+output:
+  root: runs/experiments
+  name: null             # null = nom unique ; sinon nom de campagne, jamais écrasé.
+
+action: run              # run | prepare (pas de modèle) | plan (pas de pixels)
+continue_on_error: false  # true : poursuit les autres cas ; erreurs conservées et exit code 1.
+
+# Soit une grille cartésienne, soit des cas nommés, soit les options de la CLI.
+sweep: {}
+# Exemple : {region.depth: [4,12,80], objects.count: [4,12]}
+cases: []
+# Exemple de cas NON cartésiens :
+# - name: smoke
+#   overrides: {region.depth: 4, objects.count: 4}
+# - name: medium
+#   overrides: {region.depth: 12, objects.count: 6}
+# - name: wide
+#   overrides: {region.depth: 80, objects.count: 12}
+
+# Utilisé uniquement par l'entrée facultative hydra_experiment (-m).
+# La CLI experiment ignore ce bloc et utilise output ci-dessus.
+hydra:
+  job:
+    chdir: false
+  run:
+    dir: runs/hydra_experiments/${now:%Y%m%d_%H%M%S_%f}
+  sweep:
+    dir: runs/hydra_experiments/${now:%Y%m%d_%H%M%S_%f}
+    subdir: ${hydra.job.num}

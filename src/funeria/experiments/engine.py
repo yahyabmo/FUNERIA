@@ -1,0 +1,48 @@
+"""Réutiliser la configuration et le point d'entrée d'inférence existants."""
+from __future__ import annotations
+from pathlib import Path
+from ..io.json_utils import read_document
+from .config import absolute, merge
+
+
+def engine_config(cfg: dict, cwd: Path, manifest: Path, output: Path, depth: int) -> dict:
+    engine = read_document(absolute(cfg["engine_config"], cwd))
+    if not isinstance(engine, dict):
+        raise ValueError("engine_config doit désigner un mapping YAML du moteur d'inférence.")
+    engine = merge(engine, cfg["engine_overrides"])
+    allowed = {"manifest", "output_dir", "seed", "backend", "preprocessing", "prediction", "tracking"}
+    if set(engine) - allowed:
+        raise ValueError(f"Clés non prises en charge par le runner : {set(engine)-allowed}")
+    if not isinstance(engine.get("backend"), dict) or not isinstance(engine.get("preprocessing"), dict):
+        raise ValueError("engine_config doit décrire backend et preprocessing.")
+    checkpoint = engine["backend"].get("checkpoint")
+    if checkpoint:
+        engine["backend"]["checkpoint"] = str(absolute(checkpoint, cwd))
+    if cfg["action"] == "run" and engine["backend"]["name"] != "toy":
+        if not checkpoint or not Path(engine["backend"]["checkpoint"]).is_file():
+            raise FileNotFoundError("Checkpoint absent : corriger backend.checkpoint dans engine_config.")
+    engine["manifest"], engine["output_dir"] = str(manifest), str(output)
+    engine.setdefault("prediction", {})["max_frames"] = depth
+    # model_config reste un chemin de package SAM, pas un chemin absolu local.
+    return engine
+
+
+def output_estimate(shape: tuple, count: int | None, engine: dict) -> dict:
+    voxels = int(shape[0]) * int(shape[1]) * int(shape[2])
+    pred = engine.get("prediction", {})
+    size = None
+    if count is not None:
+        # object_masks(uint8), union(uint8), instances(uint32), exports union/instances.
+        per_voxel = count + 5 + (5 if pred.get("export_tiff", True) else 0)
+        per_voxel += 4 * count if pred.get("save_logits", False) else 0
+        size = voxels * per_voxel
+    return {"voxels": voxels, "dense_output_bytes": size,
+            "dense_output_gb": size / 1e9 if size is not None else None,
+            "note": "Données denses NPY/TIFF hors en-têtes, logs, RAM, VRAM, caches et états du modèle."}
+
+
+def enforce_budget(estimate: dict, limits: dict) -> None:
+    size, maximum = estimate["dense_output_gb"], limits["max_output_gb"]
+    if size is not None and maximum is not None and size > maximum:
+        raise ValueError(f"Sorties estimées {size:.2f} Go > limits.max_output_gb={maximum}. "
+                         "Réduire la région/les objets ou relever explicitement cette limite.")
