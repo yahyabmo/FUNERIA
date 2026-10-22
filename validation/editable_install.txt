@@ -1,0 +1,14 @@
+WARNING: The directory '/home/oai/.cache/pip' or its parent directory is not owned or is not writable by the current user. The cache has been disabled. Check the permissions and owner of that directory. If executing pip with sudo, you should use sudo's -H flag.
+Obtaining file:///mnt/data/funeria_v2
+  Checking if build backend supports build_editable: started
+  Checking if build backend supports build_editable: finished with status 'done'
+  Preparing editable metadata (pyproject.toml): started
+  Preparing editable metadata (pyproject.toml): finished with status 'done'
+Building wheels for collected packages: funeria-v2
+  Building editable for funeria-v2 (pyproject.toml): started
+  Building editable for funeria-v2 (pyproject.toml): finished with status 'done'
+  Created wheel for funeria-v2: filename=funeria_v2-0.1.0-0.editable-py3-none-any.whl size=5962 sha256=12c615708f72965f325fd3c74b1e957be382026aab811aa938f71256a3006fa3
+  Stored in directory: /tmp/pip-ephem-wheel-cache-xko_0rjd/wheels/2d/a3/19/e54736daba2c54419a350a1dd5e63910f1043dc97a95b5b9c5
+Successfully built funeria-v2
+Installing collected packages: funeria-v2
+Successfully installed funeria-v2-0.1.0

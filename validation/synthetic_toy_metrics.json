@@ -1,0 +1,132 @@
+{
+  "status": "evaluated",
+  "task": "prompted",
+  "primary_subset": "query",
+  "unit": "voxel",
+  "source_volume_id": "synthetic_volume",
+  "subsets": {
+    "all": {
+      "union": {
+        "tp": 3022,
+        "fp": 0,
+        "fn": 0,
+        "tn": 58130,
+        "evaluated_voxels": 61152,
+        "dice": 1.0,
+        "iou": 1.0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "both_empty": false,
+        "both_empty_slices": 2
+      },
+      "object_7": {
+        "tp": 2017,
+        "fp": 0,
+        "fn": 0,
+        "tn": 59135,
+        "evaluated_voxels": 61152,
+        "dice": 1.0,
+        "iou": 1.0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "both_empty": false,
+        "both_empty_slices": 2
+      },
+      "object_9": {
+        "tp": 1005,
+        "fp": 0,
+        "fn": 0,
+        "tn": 60147,
+        "evaluated_voxels": 61152,
+        "dice": 1.0,
+        "iou": 1.0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "both_empty": false,
+        "both_empty_slices": 4
+      }
+    },
+    "query": {
+      "union": {
+        "tp": 2620,
+        "fp": 0,
+        "fn": 0,
+        "tn": 53828,
+        "evaluated_voxels": 56448,
+        "dice": 1.0,
+        "iou": 1.0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "both_empty": false,
+        "both_empty_slices": 2
+      },
+      "object_7": {
+        "tp": 1764,
+        "fp": 0,
+        "fn": 0,
+        "tn": 54684,
+        "evaluated_voxels": 56448,
+        "dice": 1.0,
+        "iou": 1.0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "both_empty": false,
+        "both_empty_slices": 2
+      },
+      "object_9": {
+        "tp": 856,
+        "fp": 0,
+        "fn": 0,
+        "tn": 55592,
+        "evaluated_voxels": 56448,
+        "dice": 1.0,
+        "iou": 1.0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "both_empty": false,
+        "both_empty_slices": 4
+      }
+    },
+    "support": {
+      "union": {
+        "tp": 402,
+        "fp": 0,
+        "fn": 0,
+        "tn": 4302,
+        "evaluated_voxels": 4704,
+        "dice": 1.0,
+        "iou": 1.0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "both_empty": false,
+        "both_empty_slices": 0
+      },
+      "object_7": {
+        "tp": 253,
+        "fp": 0,
+        "fn": 0,
+        "tn": 4451,
+        "evaluated_voxels": 4704,
+        "dice": 1.0,
+        "iou": 1.0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "both_empty": false,
+        "both_empty_slices": 0
+      },
+      "object_9": {
+        "tp": 149,
+        "fp": 0,
+        "fn": 0,
+        "tn": 4555,
+        "evaluated_voxels": 4704,
+        "dice": 1.0,
+        "iou": 1.0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "both_empty": false,
+        "both_empty_slices": 0
+      }
+    }
+  }
+}

@@ -1,0 +1,9 @@
+.........................s....................................ss........ [ 60%]
+....................................ss..........                         [100%]
+=========================== short test summary info ============================
+SKIPPED [1] tests/experiments/test_hydra_adapter.py:11: Hydra absent : entrée Hydra non exécutée.
+SKIPPED [1] tests/test_hydra.py:7: could not import 'hydra': No module named 'hydra'
+SKIPPED [1] tests/test_hydra.py:14: could not import 'hydra': No module named 'hydra'
+SKIPPED [1] tests/test_sam_integration.py:14: FUNERIA_SAM2_CHECKPOINT absent : réseau réel non exécuté
+SKIPPED [1] tests/test_sam_integration.py:14: FUNERIA_SAM3_CHECKPOINT absent : réseau réel non exécuté
+115 passed, 5 skipped in 12.53s

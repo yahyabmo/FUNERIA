@@ -1,0 +1,22 @@
+{
+  "source_modules": 16,
+  "max_source_lines": 92,
+  "files": {
+    "src/funeria/hydra_experiment.py": 27,
+    "src/funeria/experiment.py": 37,
+    "src/funeria/experiments/campaign.py": 78,
+    "src/funeria/experiments/config.py": 92,
+    "src/funeria/experiments/__init__.py": 1,
+    "src/funeria/experiments/regions.py": 42,
+    "src/funeria/experiments/variants.py": 84,
+    "src/funeria/experiments/supports.py": 42,
+    "src/funeria/experiments/mask_data.py": 58,
+    "src/funeria/experiments/reporting.py": 30,
+    "src/funeria/experiments/source.py": 64,
+    "src/funeria/experiments/selection.py": 68,
+    "src/funeria/experiments/annotation.py": 55,
+    "src/funeria/experiments/preparation.py": 66,
+    "src/funeria/experiments/execution.py": 34,
+    "src/funeria/experiments/engine.py": 48
+  }
+}

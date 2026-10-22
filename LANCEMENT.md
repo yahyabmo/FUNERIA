@@ -1,0 +1,396 @@
+# Lancer FUNERIA V2
+
+Ce guide distingue deux parcours :
+
+1. **Vérifier le fonctionnement sur CPU**, avec des données synthétiques et sans SAM.
+2. **Lancer une expérience sur un volume réel**, avec SAM2 ou SAM3-PVS.
+
+Le projet se lance en ligne de commande ; il n'y a pas de serveur web à démarrer.
+Toutes les commandes ci-dessous sont à exécuter depuis la racine `Funeria_V2`.
+Les exemples multilignes utilisent la syntaxe Bash, adaptée à Linux et WSL.
+
+## 1. Préparer l'environnement Python
+
+Le cœur du projet demande Python **3.10 ou supérieur**.
+Pour SAM3, prévoir Python **3.12 ou supérieur** et vérifier les exigences du dépôt officiel.
+
+```bash
+cd /chemin/vers/Funeria_V2
+python --version
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-dev.txt
+```
+
+Remplacer `/chemin/vers/Funeria_V2` par le chemin du projet.
+Si seul `python3` est disponible, l'utiliser pour créer l'environnement ;
+après activation, utiliser `python`.
+Si un environnement `.venv` fonctionnel existe déjà, l'activer sans le recréer.
+
+Sous Windows PowerShell, remplacer l'activation par :
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+L'installation editable (`-e`) rend le paquet `funeria` accessible tout en
+conservant les modifications du code source. Dans VS Code, sélectionner
+l'interpréteur de cet environnement.
+
+### Quel fichier requirements utiliser ?
+
+| Fichier | Installation |
+|---|---|
+| [requirements.txt](requirements.txt) | Cœur et backend `toy`, sans PyTorch |
+| [requirements-dev.txt](requirements-dev.txt) | Cœur, pytest et Hydra |
+| [requirements-sam2.txt](requirements-sam2.txt) | Cœur et dépôt SAM2 local, après installation de PyTorch |
+
+Les fichiers réutilisent [pyproject.toml](pyproject.toml) et les dépendances du
+paquet SAM2 plutôt que dupliquer leurs listes. Ce ne sont pas des lockfiles :
+les versions minimales ne figent pas toutes les versions transitives.
+Les extras `plots`, `tracking` et `lora` restent facultatifs.
+
+## 2. Premier lancement sans GPU
+
+Ce parcours ne nécessite ni PyTorch, ni checkpoint, ni données réelles.
+
+```bash
+# Générer un petit volume synthétique, ses annotations et ses prompts.
+python -m funeria.demo --output examples/demo_quickstart
+
+# Lancer la chaîne de prédiction avec le backend de test toy.
+python -m funeria.predict --config configs/demo.yaml \
+  --manifest examples/demo_quickstart/manifest.yaml \
+  --output runs/demo_quickstart
+```
+
+**Les dossiers `examples/demo_quickstart` et `runs/demo_quickstart` doivent être
+inexistants avant ces commandes.** Si la démo a déjà été générée, réutiliser son
+manifeste sans relancer le générateur et choisir une nouvelle sortie, par exemple
+`--output runs/demo_quickstart_02`.
+
+Le backend `toy` repose sur un seuil et une association de composantes connexes.
+Il vérifie la chaîne logicielle ; **ce n'est pas SAM et ses scores ne valident
+pas les performances sur les urnes réelles**.
+
+### Vérifier le résultat
+
+Dans `runs/demo_quickstart/`, vérifier notamment :
+
+| Fichier | Utilité |
+|---|---|
+| `run_status.json` | État du run ; `completed` indique qu'il est terminé |
+| `config_resolved.yaml` | Configuration effectivement utilisée |
+| `metrics_3d.json` | Métriques globales, avec séparation query/support |
+| `metrics_slices.csv` | Métriques par coupe et par objet |
+| `resources.json` | Temps et ressources mesurés |
+| `predictions/union.tif` | Union binaire des objets prédits |
+| `predictions/instances.tif` | Volume d'instances |
+| `predictions/object_masks.npy` | Masques séparés par objet |
+
+Les volumes exportés correspondent au **crop**, pas nécessairement au volume
+source entier. Les voxels hors crop n'ont pas été prédits.
+
+### Tests et analyses complémentaires
+
+```bash
+python -m pytest -q
+
+python -m funeria.evaluate \
+  --manifest examples/demo_quickstart/manifest.yaml \
+  --predictions runs/demo_quickstart/predictions \
+  --output runs/demo_quickstart_reevaluation
+
+python -m funeria.analytics runs/demo_quickstart \
+  --output runs/demo_quickstart_analytics
+```
+
+Certains tests sont sautés si PyTorch, les dépendances optionnelles ou les
+checkpoints requis sont absents. Un succès des tests CPU ne valide pas une
+inférence réelle SAM sur GPU.
+
+Pour les graphiques, installer `python -m pip install -e ".[plots]"`, puis ajouter
+`--plot` à la commande d'analytics avec un nouveau dossier de sortie.
+
+## 3. Préparer les données réelles
+
+### Inventorier et décrire le volume
+
+```bash
+python -m funeria.inventory /chemin/vers/les/tiff \
+  --output inventory_local.json
+```
+
+L'inventaire aide à examiner les TIFF, mais ne remplace pas la création ni la
+validation humaine d'un manifeste.
+Adapter [examples/manifest.example.yaml](examples/manifest.example.yaml) et
+[examples/prompts.example.json](examples/prompts.example.json), ou vérifier
+le manifeste local déjà utilisé.
+
+Le manifeste décrit l'image, les axes, les dimensions, le crop, la coupe d'ancrage,
+les prompts et, si disponible, l'annotation et sa zone de validité.
+Vérifier visuellement l'alignement image/masque et confirmer la signification des
+valeurs de labels avant d'interpréter les métriques.
+
+**Règles de chemins :**
+
+- Les chemins d'image, d'annotation et de prompts à l'intérieur du manifeste
+  sont relatifs au manifeste.
+- Les chemins des configurations d'exécution, dont le manifeste et le checkpoint,
+  sont relatifs au répertoire depuis lequel la commande est lancée.
+- `backend.model_config` de SAM2 désigne une configuration interne au paquet SAM2,
+  pas un chemin de configuration FUNERIA à remplacer arbitrairement.
+
+### Installer le modèle choisi
+
+Installer d'abord **PyTorch et torchvision adaptés au matériel et au pilote**,
+selon les instructions officielles. L'installation du cœur FUNERIA ne les
+installe pas implicitement.
+
+Pour SAM2, si le dépôt n'est pas déjà présent :
+
+```bash
+mkdir -p external checkpoints
+git clone https://github.com/facebookresearch/sam2.git external/sam2
+# Révision utilisée pour les tests CPU et CUDA du 22 octobre 2026.
+git -C external/sam2 checkout 2b90b9f5ceec907a1c18123530e92e794ad901a4
+```
+
+Ne pas changer la révision d'un dépôt local contenant des modifications sans
+les sauvegarder. Les commandes suivantes concernent un environnement neuf ;
+ne pas remplacer un PyTorch déjà fonctionnel sans nécessité.
+
+**Installation CPU uniquement (pas de GPU nécessaire) :**
+
+```bash
+python -m pip install "torch>=2.5.1" "torchvision>=0.20.1" \
+  --index-url https://download.pytorch.org/whl/cpu
+SAM2_BUILD_CUDA=0 python -m pip install --no-build-isolation -r requirements-sam2.txt
+```
+
+`SAM2_BUILD_CUDA=0` désactive la compilation de l'extension CUDA facultative du
+dépôt SAM2. Le mode `--no-build-isolation` permet de réutiliser PyTorch déjà
+installé lors de la construction. Le moteur livré désactive le post-traitement
+SAM2 nécessitant cette extension (`apply_postprocessing: false`).
+
+**Installation GPU NVIDIA :**
+
+Choisir la commande PyTorch/torchvision correspondant au pilote avec le
+[sélecteur officiel PyTorch](https://pytorch.org/get-started/locally/), puis :
+
+```bash
+python -c "import torch; print(torch.__version__); print(torch.cuda.is_available())"
+SAM2_BUILD_CUDA=0 python -m pip install --no-build-isolation -r requirements-sam2.txt
+```
+
+`torch.cuda.is_available()` doit afficher `True` pour lancer SAM2 sur CUDA.
+Cette installation sans extension CUDA conserve l'inférence GPU ; elle évite
+de demander un compilateur CUDA pour un post-traitement désactivé.
+Ne pas mélanger les index CPU/CUDA au hasard : dans le doute, créer deux
+environnements virtuels distincts. Une installation PyTorch CUDA fonctionnelle
+peut aussi exécuter SAM2 sur CPU avec `--device cpu`.
+
+Sous PowerShell, définir `$env:SAM2_BUILD_CUDA = "0"` puis lancer la commande
+`python -m pip install --no-build-isolation -r requirements-sam2.txt`.
+
+Télécharger le checkpoint depuis une source officielle et adapter
+[configs/sam2.yaml](configs/sam2.yaml) :
+
+```yaml
+backend:
+  name: sam2
+  checkpoint: checkpoints/sam2.1_hiera_base_plus.pt
+  model_config: configs/sam2.1/sam2.1_hiera_b+.yaml
+  device: cuda
+  precision: float32
+```
+
+Cet extrait montre uniquement les champs à vérifier : conserver les autres
+sections et options du fichier. Le checkpoint et la configuration interne SAM2
+doivent correspondre à la même variante de modèle.
+
+Pour SAM3, suivre [docs/INSTALLATION.md](docs/INSTALLATION.md), installer le
+dépôt officiel `https://github.com/facebookresearch/sam3` et placer les poids
+autorisés localement. Adapter ensuite [configs/sam3.yaml](configs/sam3.yaml).
+L'adaptateur est **SAM3-PVS**, pas la segmentation par texte, et nécessite
+actuellement **CUDA:0**. Aucun checkpoint n'est téléchargé automatiquement.
+Ne jamais enregistrer de jeton d'accès dans les configurations.
+
+### Choisir CPU ou GPU pour SAM2
+
+Pour le même manifeste et le même checkpoint :
+
+```bash
+# Sans GPU : vraie inférence SAM2, plus lente que sur CUDA.
+python -m funeria.predict --config configs/sam2.yaml \
+  --manifest examples/demo_quickstart/manifest.yaml \
+  --device cpu --output runs/sam2_cpu
+
+# Avec GPU NVIDIA.
+python -m funeria.predict --config configs/sam2.yaml \
+  --manifest examples/demo_quickstart/manifest.yaml \
+  --device cuda --output runs/sam2_cuda
+```
+
+Ces exemples utilisent le volume synthétique généré à l'étape 2 pour vérifier
+l'installation du **vrai modèle SAM2**. Remplacer le manifeste pour travailler
+sur une urne. Les sorties doivent être neuves.
+
+`--device` remplace uniquement `backend.device` ; sans cette option, le YAML
+reste la référence. Conserver `precision: float32` sur CPU ; `bfloat16` n'est
+pris en charge ici qu'avec un GPU compatible. Pas de repli automatique de CUDA
+vers CPU ou de SAM vers `toy` : une erreur reste explicite.
+
+| Backend | Sans GPU | Avec GPU NVIDIA |
+|---|---|---|
+| `toy` | Oui, sans PyTorch | Reste sur CPU |
+| `sam2` | Oui, `cpu` et `float32` | Oui, `cuda` |
+| `sam3_pvs` | Non dans cet adaptateur | Oui, CUDA:0 uniquement |
+
+## 4. Lancer une expérience sur les données réelles
+
+### Renseigner la configuration commune
+
+Vérifier [configs/experiment.yaml](configs/experiment.yaml). Les valeurs fournies
+font référence à l'exemple local `SP141_US2187` ; les adapter à ses propres données :
+
+```yaml
+source:
+  manifest: examples/manifest_SP141_US2187_inference.yaml
+  mask: data/SP141_US2187_masks.tif
+engine_config: configs/sam2.yaml
+```
+
+Conserver les autres sections du fichier. Vérifier aussi :
+
+- `region.center_z` : coupe centrale, dans les limites du volume ;
+- `region.depth` : nombre de coupes consécutives ;
+- `region.y` et `region.x` : `null` signifie toute la largeur/hauteur ;
+- `objects.mode` : `gt_points`, `gt_boxes` ou `existing` ;
+- `objects.count` et `objects.min_area` : sélection sur l'ancrage ;
+- `evaluation.mode` : `inherit`, `none` ou `prompted` ;
+- `output.root` : dossier parent des campagnes.
+
+Les modes `gt_points` et `gt_boxes` utilisent le masque pour localiser les
+objets sur l'ancrage. Le masque seul ne déclare pas une référence d'évaluation :
+le manifeste doit aussi contenir une annotation valide pour calculer les scores.
+Le mode `existing` conserve les prompts du manifeste sans sélection automatique.
+
+### Planifier, préparer, puis exécuter
+
+```bash
+# Pas de lecture des pixels ni d'appel au modèle.
+python -m funeria.experiment --plan --set region.depth=4 objects.count=4
+
+# Lecture des supports et génération des entrées, sans modèle.
+python -m funeria.experiment --prepare-only --set region.depth=4 objects.count=4
+
+# Inférence réelle : nécessite les données, dépendances et poids du moteur.
+python -m funeria.experiment --set region.depth=4 objects.count=4
+```
+
+Choisir le périphérique du moteur SAM2 sans modifier le fichier YAML :
+
+```bash
+python -m funeria.experiment --set region.depth=4 objects.count=4 \
+  engine_overrides.backend.device=cpu engine_overrides.backend.precision=float32
+
+python -m funeria.experiment --set region.depth=4 objects.count=4 \
+  engine_overrides.backend.device=cuda
+```
+
+Hydra utilise le même champ : `backend.device=cpu` ou `backend.device=cuda`.
+Le CLI de campagnes utilise `--set` ; l'option `--device` appartient au CLI
+de prédiction directe.
+
+Commencer petit. Sans crop XY, quatre coupes peuvent encore être volumineuses.
+Le plan estime le stockage, **pas la mémoire GPU**.
+La préparation et l'exécution créent des campagnes distinctes : le lancement
+normal refait la préparation, il ne reprend pas le dossier précédent.
+
+Pour varier le protocole :
+
+```bash
+# Une région plus profonde et davantage de cibles.
+python -m funeria.experiment --set region.depth=80 objects.count=12
+
+# Six variantes exécutées séquentiellement dans des processus distincts.
+python -m funeria.experiment --sweep region.depth=4,12,80 objects.count=4,12
+
+# Changer de moteur, après installation et configuration de SAM3.
+python -m funeria.experiment --set engine_config=configs/sam3.yaml
+```
+
+Les champs `sweep` et `cases` du YAML s'appliquent aussi aux commandes :
+les laisser respectivement à `{}` et `[]` pour un run unique.
+Voir [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md) pour les crops XY, les IDs
+explicites, les règles de sélection et les limites de ressources.
+
+### Retrouver les résultats
+
+Par défaut, chaque campagne a un dossier unique dans `runs/experiments/` :
+
+```text
+<campagne>/
+  campaign_status.json
+  summary.csv
+  summary.json
+  000_case_000/
+    plan.json
+    selection.json
+    inputs/
+    inference.log
+    run/
+      run_status.json
+      metrics_3d.json
+      predictions/
+```
+
+La présence des fichiers dépend de l'étape atteinte et de l'activation de
+l'évaluation. Commencer par la synthèse, puis consulter le journal du cas.
+Les métriques query excluent les coupes support ; elles ne doivent pas être
+confondues avec les scores sur les coupes ayant reçu des indications.
+
+## 5. Inférence directe et outils facultatifs
+
+Pour un épisode déjà préparé, le CLI simple évite le lanceur de campagnes :
+
+```bash
+python -m funeria.predict --config configs/sam2.yaml \
+  --manifest metadata/my_episode.yaml --output runs/sam2_first
+```
+
+Remplacer le manifeste d'exemple par un fichier existant et utiliser une sortie
+neuve. Les chemins par défaut de `configs/sam2.yaml` et `configs/sam3.yaml`
+doivent être adaptés avant une exécution directe.
+
+Hydra et MLflow sont facultatifs :
+
+```bash
+python -m pip install -e ".[workflow]"
+python -m funeria.hydra_app backend=toy \
+  manifest=examples/demo_quickstart/manifest.yaml
+```
+
+Pour MLflow, installer `.[tracking]`, puis configurer `tracking.enabled` et
+`tracking.uri`. Les sorties locales fonctionnent sans service MLflow.
+Voir le [README](README.md) et [l'installation détaillée](docs/INSTALLATION.md).
+
+## 6. Dépannage rapide
+
+| Problème | Vérification |
+|---|---|
+| `No module named funeria` | Activer le bon environnement et lancer `python -m pip install -e ".[dev]"` à la racine. |
+| Dossier déjà existant | Choisir une nouvelle sortie ; ne pas supprimer un ancien résultat utile. |
+| TIFF, manifeste ou checkpoint introuvable | Vérifier le fichier et les règles de chemins de la section 3. |
+| Import SAM2/SAM3 impossible | Installer le dépôt du modèle dans le même environnement Python que FUNERIA. |
+| CUDA indisponible | Vérifier PyTorch, le pilote et le matériel ; SAM2 peut être configuré sur CPU, pas l'adaptateur SAM3 actuel. |
+| Mémoire GPU insuffisante | Réduire la profondeur, le crop XY ou le nombre d'objets ; relever un plafond n'optimise pas la mémoire. |
+| Aucun objet admissible | Vérifier la coupe d'ancrage, le masque, `objects.min_area` et la convention des labels. |
+| Région hors volume | Corriger le centre ou les bornes ; le lanceur ne tronque pas automatiquement la région. |
+| Métriques absentes | Vérifier la déclaration d'annotation, `evaluation.mode` et l'état du run. |
+| Échec d'un cas | Consulter `campaign_status.json`, la synthèse, `error.txt` et `inference.log` lorsqu'ils ont été créés. |
+
+Un échec SAM n'est jamais remplacé silencieusement par `toy`.
+Pour les limites scientifiques et techniques, consulter
+[docs/CONTRATS.md](docs/CONTRATS.md) et [docs/VALIDATION.md](docs/VALIDATION.md).

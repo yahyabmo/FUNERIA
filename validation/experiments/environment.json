@@ -1,0 +1,15 @@
+{
+  "python": "3.13.5 (main, Jul 15 2026, 20:25:40) [GCC 14.2.0]",
+  "packages": {
+    "numpy": "2.3.5",
+    "scipy": "1.17.0",
+    "PyYAML": "6.0.3",
+    "tifffile": "2026.5.15",
+    "pytest": "9.0.2",
+    "psutil": "7.2.2",
+    "torch": "2.10.0+cpu",
+    "omegaconf": "2.3.0",
+    "hydra-core": null
+  },
+  "sam_checkpoints_executed": false
+}

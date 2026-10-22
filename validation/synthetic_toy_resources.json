@@ -1,0 +1,14 @@
+{
+  "wall_seconds": 0.20477076200018018,
+  "peak_rss_sampled_bytes": 115363840,
+  "rss_sample_interval_seconds": 0.05,
+  "scope": "current_process; excludes child processes",
+  "cuda": null,
+  "phases": {
+    "load_and_prepare_s": 0.0047422919999462465,
+    "model_build_s": 0.15053346999980022,
+    "propagation_and_storage_s": 0.024336636000043654,
+    "evaluation_s": 0.005481778000103077,
+    "export_tiff_s": 0.0017243869999674644
+  }
+}

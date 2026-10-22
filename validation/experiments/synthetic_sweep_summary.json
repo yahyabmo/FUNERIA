@@ -1,0 +1,185 @@
+{
+  "runs": [
+    {
+      "name": "case_000",
+      "status": "completed",
+      "directory": "/tmp/pytest-of-root/pytest-4/test_six_real_cpu_runs_from_cl0/project/runs/20261011T191034_172100Z_e1e9f8/000_case_000",
+      "shape_zyx": [
+        4,
+        48,
+        64
+      ],
+      "anchor_z": 50,
+      "requested_objects": 4,
+      "object_count": 4,
+      "selected_ids": [
+        1,
+        12,
+        4,
+        9
+      ],
+      "backend": "toy",
+      "prompt_signature": "18917f13d2cf601c00e74497068d5b3f4ed4dbcc90062556f985b724e812a04d",
+      "estimated_output_gb": 0.000172032,
+      "evaluation_status": "evaluated",
+      "query_dice": 1.0,
+      "query_iou": 1.0,
+      "error": null
+    },
+    {
+      "name": "case_001",
+      "status": "completed",
+      "directory": "/tmp/pytest-of-root/pytest-4/test_six_real_cpu_runs_from_cl0/project/runs/20261011T191034_172100Z_e1e9f8/001_case_001",
+      "shape_zyx": [
+        4,
+        48,
+        64
+      ],
+      "anchor_z": 50,
+      "requested_objects": 12,
+      "object_count": 12,
+      "selected_ids": [
+        1,
+        12,
+        4,
+        9,
+        6,
+        8,
+        2,
+        3,
+        5,
+        7,
+        10,
+        11
+      ],
+      "backend": "toy",
+      "prompt_signature": "8338a959f51c999326d38df72f2056a8ec81f6c79065afcf8d928064f096a0b9",
+      "estimated_output_gb": 0.000270336,
+      "evaluation_status": "evaluated",
+      "query_dice": 1.0,
+      "query_iou": 1.0,
+      "error": null
+    },
+    {
+      "name": "case_002",
+      "status": "completed",
+      "directory": "/tmp/pytest-of-root/pytest-4/test_six_real_cpu_runs_from_cl0/project/runs/20261011T191034_172100Z_e1e9f8/002_case_002",
+      "shape_zyx": [
+        12,
+        48,
+        64
+      ],
+      "anchor_z": 50,
+      "requested_objects": 4,
+      "object_count": 4,
+      "selected_ids": [
+        1,
+        12,
+        4,
+        9
+      ],
+      "backend": "toy",
+      "prompt_signature": "18917f13d2cf601c00e74497068d5b3f4ed4dbcc90062556f985b724e812a04d",
+      "estimated_output_gb": 0.000516096,
+      "evaluation_status": "evaluated",
+      "query_dice": 1.0,
+      "query_iou": 1.0,
+      "error": null
+    },
+    {
+      "name": "case_003",
+      "status": "completed",
+      "directory": "/tmp/pytest-of-root/pytest-4/test_six_real_cpu_runs_from_cl0/project/runs/20261011T191034_172100Z_e1e9f8/003_case_003",
+      "shape_zyx": [
+        12,
+        48,
+        64
+      ],
+      "anchor_z": 50,
+      "requested_objects": 12,
+      "object_count": 12,
+      "selected_ids": [
+        1,
+        12,
+        4,
+        9,
+        6,
+        8,
+        2,
+        3,
+        5,
+        7,
+        10,
+        11
+      ],
+      "backend": "toy",
+      "prompt_signature": "8338a959f51c999326d38df72f2056a8ec81f6c79065afcf8d928064f096a0b9",
+      "estimated_output_gb": 0.000811008,
+      "evaluation_status": "evaluated",
+      "query_dice": 1.0,
+      "query_iou": 1.0,
+      "error": null
+    },
+    {
+      "name": "case_004",
+      "status": "completed",
+      "directory": "/tmp/pytest-of-root/pytest-4/test_six_real_cpu_runs_from_cl0/project/runs/20261011T191034_172100Z_e1e9f8/004_case_004",
+      "shape_zyx": [
+        80,
+        48,
+        64
+      ],
+      "anchor_z": 50,
+      "requested_objects": 4,
+      "object_count": 4,
+      "selected_ids": [
+        1,
+        12,
+        4,
+        9
+      ],
+      "backend": "toy",
+      "prompt_signature": "18917f13d2cf601c00e74497068d5b3f4ed4dbcc90062556f985b724e812a04d",
+      "estimated_output_gb": 0.00344064,
+      "evaluation_status": "evaluated",
+      "query_dice": 1.0,
+      "query_iou": 1.0,
+      "error": null
+    },
+    {
+      "name": "case_005",
+      "status": "completed",
+      "directory": "/tmp/pytest-of-root/pytest-4/test_six_real_cpu_runs_from_cl0/project/runs/20261011T191034_172100Z_e1e9f8/005_case_005",
+      "shape_zyx": [
+        80,
+        48,
+        64
+      ],
+      "anchor_z": 50,
+      "requested_objects": 12,
+      "object_count": 12,
+      "selected_ids": [
+        1,
+        12,
+        4,
+        9,
+        6,
+        8,
+        2,
+        3,
+        5,
+        7,
+        10,
+        11
+      ],
+      "backend": "toy",
+      "prompt_signature": "8338a959f51c999326d38df72f2056a8ec81f6c79065afcf8d928064f096a0b9",
+      "estimated_output_gb": 0.00540672,
+      "evaluation_status": "evaluated",
+      "query_dice": 1.0,
+      "query_iou": 1.0,
+      "error": null
+    }
+  ],
+  "note": "Scores non agrégés. Comparer seulement des protocoles/cibles/régions compatibles."
+}

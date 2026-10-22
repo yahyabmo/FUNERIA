@@ -1,0 +1,25 @@
+{
+  "recorded_date": "2026-10-11",
+  "python": "3.13.5 (main, Jul 15 2026, 20:25:40) [GCC 14.2.0]",
+  "platform": "Linux-6.18.44-x86_64-with-glibc2.41",
+  "packages": {
+    "numpy": "2.3.5",
+    "tifffile": "2026.5.15",
+    "Pillow": "12.3.0",
+    "PyYAML": "6.0.3",
+    "scipy": "1.17.0",
+    "psutil": "7.2.2",
+    "torch": "2.10.0+cpu",
+    "torchvision": "0.25.0+cpu",
+    "hydra-core": null,
+    "omegaconf": "2.3.0",
+    "mlflow": null,
+    "pytest": "9.0.2",
+    "setuptools": "82.0.1",
+    "funeria-v2": "0.1.0"
+  },
+  "cuda_available": false,
+  "checkpoint_inference_executed": false,
+  "actual_urn_data_tested": false,
+  "notes": "Relevé local ; pas un lockfile de dépendances ni un environnement CUDA validé."
+}

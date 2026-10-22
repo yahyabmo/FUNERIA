@@ -1,24 +1,49 @@
-# FUNERIA V2 — première implémentation modulaire
+# FUNERIA V2 — segmentation volumique guidée
 
-Version **0.1.0**, 11 octobre 2026. Paquet autonome à intégrer dans une branche V2,
-sans écraser les fichiers V1. Il contient une chaîne exécutable, pas uniquement des classes vides.
+FUNERIA V2 est un projet Python de segmentation de volumes TIFF d'urnes, destiné à
+expérimenter la segmentation de fragments osseux avec **SAM2** et **SAM3-PVS**.
+La version du paquet est **0.1.0**.
 
-**Ce qui a été exécuté ici :** tests CPU, démo synthétique de bout en bout, validation des adaptateurs
-avec des doubles de test, tests de la brique LoRA sur de petits réseaux.
-**Ce qui n'a pas été exécuté ici :** réseaux SAM avec checkpoints, essais sur vos urnes,
-Hydra et service MLflow. Les tests optionnels signalent explicitement leurs prérequis absents.
-Les interfaces SAM ont été consultées dans les dépôts officiels ; voir [SOURCES](docs/SOURCES.md).
+Le principe est de définir une région du volume et de fournir des indications
+(points, boîtes ou masques 2D) sur une coupe d'ancrage. Le moteur propage ensuite
+la segmentation dans les deux directions de l'axe Z. Si des annotations sont
+disponibles, les prédictions peuvent être évaluées avec Dice, IoU, précision et rappel.
+Ce n'est pas une détection automatique de tous les fragments de l'urne.
+
+**Pour installer et lancer le projet pas à pas : [Guide de lancement](LANCEMENT.md).**
+
+## Fonctionnalités
+
+- Lecture de volumes TIFF, sélection d'un crop et gestion explicite des coordonnées.
+- Prétraitement des intensités et conversion des coupes en RGB8 pour les modèles.
+- Backends interchangeables : `toy` pour les tests CPU, `sam2` et `sam3_pvs`.
+- Lanceur d'expériences : sélection de région et d'objets, préparation des prompts,
+  exécution d'un cas ou d'une campagne de variantes.
+- Export des masques et instances en NumPy/TIFF, métriques globales et par coupe.
+- Traçabilité locale des paramètres, versions, ressources et erreurs ; MLflow facultatif.
+- Briques LoRA disponibles, sans chaîne complète d'entraînement SAM.
+
+## Prérequis
+
+Le cœur nécessite **Python 3.10 ou supérieur**. Il fonctionne sans GPU ni PyTorch
+avec le backend `toy`. Les modèles SAM nécessitent leurs dépendances et checkpoints
+officiels ; SAM3 demande notamment un environnement Python plus récent et l'adaptateur
+actuel est limité à CUDA:0. Voir [Installation](docs/INSTALLATION.md).
+
+Les données réelles et les poids doivent être fournis séparément : leur présence
+sur une machine de travail ne garantit pas qu'ils accompagnent une copie du projet.
 
 ## Démarrage sans GPU
 
-Depuis la racine décompressée :
+Depuis la racine du projet, avec des dossiers de sortie encore inexistants :
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-python -m pip install -e ".[dev]"
-python -m funeria.demo --output examples/demo
-python -m funeria.predict --config configs/demo.yaml --output runs/demo
+python -m pip install -r requirements-dev.txt
+python -m funeria.demo --output examples/demo_quickstart
+python -m funeria.predict --config configs/demo.yaml \
+  --manifest examples/demo_quickstart/manifest.yaml --output runs/demo_quickstart
 python -m pytest -q
 ```
 
@@ -32,8 +57,12 @@ Les dossiers de démo et de résultats doivent être neufs ; aucune sortie exist
 ## Architecture
 
 ```text
-configs/                  Configurations YAML simples : demo, sam2, sam3
+configs/                  Configurations YAML : demo, sam2, sam3, experiment
+data/                     Volumes et annotations locaux
+checkpoints/              Poids des modèles à fournir séparément
+external/                 Dépôts SAM installés localement
 examples/                 Exemples de manifeste et prompts à adapter
+runs/                     Résultats des inférences et campagnes
 src/funeria/
   contracts.py            Objets échangés et protocole d'un backend
   geometry.py             Crop et conversion des coordonnées
@@ -44,7 +73,10 @@ src/funeria/
   evaluation.py           Métriques des prédictions enregistrées
   runner.py               Orchestration, sans détails des modèles
   predict.py              CLI YAML
+  experiment.py           CLI principale des expériences et campagnes
+  experiments/            Régions, sélection, préparation, exécution, synthèse
   hydra_app.py            Même moteur, configuration Hydra
+  hydra_experiment.py     Campagnes via Hydra, facultatif
   inventory.py            Inventaire des séries TIFF
   demo.py                 Générateur synthétique de test
   analytics.py            Aire/cohérence par coupe, graphique facultatif
@@ -90,6 +122,11 @@ python -m funeria.predict --config configs/sam3.yaml --output runs/sam3_first
 ```
 
 Les deux utilisent le même lecteur, les mêmes prompts et le même évaluateur.
+Pour choisir le matériel sans éditer le YAML, ajouter `--device cpu` ou
+`--device cuda` à la commande SAM2. Le CPU utilise `precision: float32`.
+SAM3-PVS reste limité au GPU dans cet adaptateur. Le
+[guide de lancement](LANCEMENT.md) détaille les installations PyTorch CPU/CUDA
+et les trois fichiers `requirements*.txt`.
 Les configurations initiales diffèrent en précision numérique (`float32` pour SAM2,
 `bfloat16` pour SAM3) : ce sont des points de départ d'intégration. Fixer et annoncer
 une politique de précision commune avant une comparaison contrôlée.
@@ -98,6 +135,37 @@ L'adaptateur SAM3 actuel est limité à CUDA:0. Un échec d'import ou de checkpo
 une erreur : il n'est jamais remplacé silencieusement par le backend de test.
 Le TIFF n'est pas encodé en JPEG/MP4 ; le passage du gris vers RGB8 est néanmoins une
 quantification explicite. Les transformations de modèle restent propres à chaque famille.
+
+## Lanceur d'expériences
+
+Pour travailler sur les données réelles, l'entrée recommandée est
+`python -m funeria.experiment`, après installation du paquet.
+Elle utilise par défaut [configs/experiment.yaml](configs/experiment.yaml).
+Depuis la racine du projet, vérifier d'abord le manifeste, le masque source et
+la configuration du moteur dans ce fichier.
+
+```bash
+# Vérifier la géométrie et estimer le stockage, sans lire les pixels ni lancer SAM.
+python -m funeria.experiment --plan --set region.depth=4 objects.count=4
+
+# Préparer les entrées et les prompts, sans lancer SAM.
+python -m funeria.experiment --prepare-only --set region.depth=4 objects.count=4
+
+# Exécuter une première petite expérience.
+python -m funeria.experiment --set region.depth=4 objects.count=4
+
+# Exécuter six variantes séquentiellement.
+python -m funeria.experiment --sweep region.depth=4,12,80 objects.count=4,12
+```
+
+Les modes `gt_points` et `gt_boxes` construisent les indications depuis le masque
+sur la coupe d'ancrage : il s'agit de segmentation guidée par la vérité terrain.
+`objects.count` limite les labels admissibles présents sur cette coupe, pas tous
+les objets du volume. Chaque campagne produit une synthèse et des dossiers de run
+dans `runs/experiments/`. Aucune sortie existante n'est écrasée.
+
+Voir le [guide de lancement](LANCEMENT.md) pour les étapes complètes et
+le [guide des expériences](docs/EXPERIMENTS.md) pour tous les paramètres.
 
 ## Workflow Hydra
 
@@ -160,9 +228,9 @@ Ce n'est pas une inversion de transformations inconnues antérieures au TIFF fou
 Recalcul indépendant des métriques et analytics :
 
 ```bash
-python -m funeria.evaluate --manifest examples/demo/manifest.yaml \
-  --predictions runs/demo/predictions --output runs/demo_reevaluation
-python -m funeria.analytics runs/demo --output runs/demo_analytics
+python -m funeria.evaluate --manifest examples/demo_quickstart/manifest.yaml \
+  --predictions runs/demo_quickstart/predictions --output runs/demo_quickstart_reevaluation
+python -m funeria.analytics runs/demo_quickstart --output runs/demo_quickstart_analytics
 # Ajouter --plot après installation de l'extra plots.
 ```
 
@@ -184,4 +252,18 @@ Voir [EXTENSIONS](docs/EXTENSIONS.md) pour raccorder un vrai forward différenti
 
 Lire [CONTRATS](docs/CONTRATS.md) avant de changer les coordonnées ou les métriques,
 et [VALIDATION](docs/VALIDATION.md) pour distinguer exactement les contrôles exécutés des essais restants.
+
+## Documentation
+
+| Document | Contenu |
+|---|---|
+| [Lancement](LANCEMENT.md) | Installation, premier run CPU, données réelles et dépannage |
+| [Migration V2 et SAM2](docs/MIGRATION_V2.md) | Évolution depuis la V1, travail intégré et validation CPU/GPU |
+| [Installation](docs/INSTALLATION.md) | Dépendances SAM, checkpoints, tests d'intégration |
+| [Expériences](docs/EXPERIMENTS.md) | Paramètres du lanceur, sélection des cibles et campagnes |
+| [Contrats](docs/CONTRATS.md) | Formats, coordonnées et règles d'évaluation |
+| [Validation](docs/VALIDATION.md) | Contrôles et limites de la validation initiale |
+| [Validation des expériences](docs/EXPERIMENTS_VALIDATION.md) | Contrôles du lanceur d'expériences |
+| [Extensions](docs/EXTENSIONS.md) | Pistes d'intégration et briques d'entraînement |
+| [Sources](docs/SOURCES.md) | Références des interfaces externes |
 # Funeria_explore
