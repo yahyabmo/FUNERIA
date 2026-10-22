@@ -2,6 +2,18 @@
 
 ## Mise à jour du 22 octobre 2026
 
+- Nouveau parcours SAM2 image automatique par coupe, sans prompts d'annotation
+  ni état vidéo : grille/ROI/filtres alignés sur la recherche SAM V1,
+  union binaire incrémentale et compteurs par coupe.
+- Contrôle réel automatique Z=319–321 sur l'urne réduite 640³ : 49/47/42
+  masques retenus avant union pour 193/193/186 points ; aucune qualité GT
+  ni exhaustivité déduite de ces compteurs. L'urne entière n'a pas été
+  relancée avec ce nouveau mode.
+- La [configuration automatique](../configs/sam2_automatic_640.yaml) et la
+  comparaison Napari sont documentées dans [MIGRATION_V2.md](MIGRATION_V2.md).
+- Pour cet ajout : 43 tests ciblés réussis et un test d'intégration SAM2
+  image réel sur données synthétiques réussi avec CUDA. Préparation des
+  couches du comparatif vérifiée, rendu graphique Napari non vérifié.
 - SAM2.1 : inférence réelle validée sur le volume synthétique avec le checkpoint
   Base+, sur CPU puis CUDA (RTX 3080).
 - Choix CPU/CUDA exposé par `funeria.predict --device` ; les campagnes et Hydra

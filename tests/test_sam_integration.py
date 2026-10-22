@@ -22,3 +22,26 @@ def test_real_checkpoint(model,demo):
         cfg['backend']['model_config']=os.environ.get('FUNERIA_SAM2_CONFIG',cfg['backend']['model_config'])
     out=run(cfg)
     assert read_document(out/'run_status.json')['status']=='completed'
+
+
+@pytest.mark.integration
+def test_real_sam2_automatic_checkpoint(demo):
+    checkpoint = os.environ.get("FUNERIA_SAM2_CHECKPOINT")
+    if not checkpoint:
+        pytest.skip("FUNERIA_SAM2_CHECKPOINT absent : SAM2 image réel non exécuté")
+    from pathlib import Path
+    import numpy as np
+    from funeria.automatic import run as run_automatic
+    root = Path(__file__).resolve().parents[1]
+    manifest, guided_cfg = demo
+    cfg = read_document(root / "configs/sam2_automatic_640.yaml")
+    cfg.update(manifest=str(manifest), output_dir=guided_cfg["output_dir"])
+    cfg["backend"].update(checkpoint=checkpoint, grid_stride=8, max_area_ratio=1.0,
+                          device=os.environ.get("FUNERIA_SAM2_DEVICE", "cuda"),
+                          model_config=os.environ.get("FUNERIA_SAM2_CONFIG",
+                                                      cfg["backend"]["model_config"]))
+    cfg["z_bounds"] = [7, 10]
+    out = run_automatic(cfg)
+    assert read_document(out / "run_status.json")["status"] == "completed"
+    assert np.load(out / "predictions/union.npy").shape == (3, 56, 84)
+    assert read_document(out / "predictions/metadata.json")["tracked_instances"] is False

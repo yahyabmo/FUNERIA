@@ -1,0 +1,26 @@
+# Depuis Funeria_V2. Ce moteur ne lit ni prompts ni annotations du manifeste.
+manifest: examples/manifest_SP141_US2187_640.yaml
+output_dir: runs/comparison_640/sam2_automatic_full
+seed: 0
+max_frames: 640
+preprocessing:
+  mode: percentile
+  percentiles: [1, 99]
+  sample_slices: 16
+  pixels_per_slice: 65536
+  seed: 0
+backend:
+  name: sam2_automatic
+  checkpoint: checkpoints/sam2.1_hiera_base_plus.pt
+  model_config: configs/sam2.1/sam2.1_hiera_b+.yaml
+  device: cuda
+  precision: float32
+  # Grille et ROI comme le pipeline SAM V1 ; seuil dans les intensites TIFF brutes.
+  grid_stride: 32
+  points_per_batch: 25
+  foreground_threshold: 60.0
+  min_area: 0
+  max_area_ratio: 0.05
+  # Score predit comme conf=0.75 en V1 ; pas un score GT.
+  # Un masque par point, sans filtre de stabilite ni NMS supplementaire.
+  pred_iou_thresh: 0.75

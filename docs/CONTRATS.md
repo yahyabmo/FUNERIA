@@ -77,6 +77,37 @@ La continuité des prédictions est un diagnostic séparé et ne remplace pas la
 Le package ne choisit pas les partitions, ne fait pas de bootstrap et ne calcule pas encore HD95/PQ.
 Le champ split est une trace déclarative, pas un mécanisme de prévention automatique des fuites.
 
+## Parcours distinct : SAM2 automatique par coupe
+
+`funeria.automatic` utilise `Sam2AutomaticBackend`, séparé du protocole
+vidéo `Backend.propagate` : aucun objet à propager ni prompt de support à
+charger. Seule l'image est lue. Les champs de prompts/annotations du manifeste
+ne sont pas utilisés comme entrées du modèle.
+
+Sur chaque coupe native : grille XY à demi-pas, filtrage des points par
+`raw > foreground_threshold`, prédiction d'un masque par point en lots,
+filtrage par score prédit strictement supérieur à `pred_iou_thresh`, restriction
+à la même ROI d'intensité, puis filtre d'aire inclusif et union.
+Les points sont des requêtes indépendantes, pas un ensemble de clics du même objet.
+Pas de filtre de stabilité ni NMS ajouté ; les propositions peuvent se recouvrir.
+Une aire nulle est toujours rejetée. Une grille sans point produit une union
+vide avec un compteur nul sans appeler le réseau.
+
+Le fenêtrage est estimé sur le crop du manifeste, indépendamment d'une
+restriction de calcul `--z`. Les bornes `--z` sont globales et doivent être
+incluses dans ce crop. Aucune identité n'est conservée d'une coupe à l'autre.
+La sortie est `union.npy` uint8 0/1 et son export TIFF ; pas d'instances ni
+de scores query/support, puisqu'il n'y a pas de support annoté.
+Les compteurs de masques ne sont pas des nombres de fragments anatomiques.
+`metrics_3d.json` signale explicitement `not_evaluated`.
+
+L'écriture est incrémentale. Les métadonnées `complete` ne sont produites
+qu'après toutes les coupes et l'export TIFF ; la sortie entière doit être neuve.
+Un échec est enregistré et propagé, sans remplacement par `toy`. La mémoire
+des caractéristiques d'image est libérée après chaque coupe ; les images
+ne constituent pas un état vidéo croissant avec la profondeur.
+Ce mode n'implémente pas encore MLflow, Hydra, campagnes ou évaluation GT.
+
 ## Mémoire, traces et échecs
 
 Les plans RGB sont lus à la demande ; les plans normalisés ont un cache LRU borné. Cela ne borne
