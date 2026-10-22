@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "funeria-v2"
+version = "0.1.0"
+description = "Briques de segmentation volumique FUNERIA : TIFF, prompts, SAM, evaluation"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.26", "tifffile>=2024.8.30", "Pillow>=10", "PyYAML>=6", "psutil>=5.9", "scipy>=1.11"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+workflow = ["hydra-core==1.3.2","omegaconf>=2.3.0"]
+tracking = ["mlflow>=2.12,<4"]
+plots = ["matplotlib>=3.8"]
+# Installer PyTorch adapté à votre matériel avant SAM : voir docs/INSTALLATION.md.
+lora = ["torch>=2.5.1"]
+
+[project.scripts]
+funeria-predict = "funeria.predict:main"
+funeria-inventory = "funeria.inventory:main"
+funeria-demo = "funeria.demo:main"
+funeria-evaluate = "funeria.evaluate:main"
+funeria-analytics = "funeria.analytics:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+funeria = ["conf/*.yaml", "conf/backend/*.yaml"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-ra"
+markers = ["integration: nécessite un checkpoint et éventuellement un GPU"]

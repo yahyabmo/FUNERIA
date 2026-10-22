@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "coordinates": "input_tiff_pixels_xy",
+  "objects": [
+    {
+      "object_id": 20,
+      "z": 320,
+      "origin": "simulated_from_gt",
+      "points": [
+        [
+          466,
+          303
+        ]
+      ],
+      "labels": [
+        1
+      ]
+    },
+    {
+      "object_id": 110,
+      "z": 320,
+      "origin": "simulated_from_gt",
+      "points": [
+        [
+          339,
+          428
+        ]
+      ],
+      "labels": [
+        1
+      ]
+    },
+    {
+      "object_id": 221,
+      "z": 320,
+      "origin": "simulated_from_gt",
+      "points": [
+        [
+          449,
+          477
+        ]
+      ],
+      "labels": [
+        1
+      ]
+    }
+  ],
+  "generation": {
+    "method": "max_distance_to_background_in_anchor_crop",
+    "source_mask": "/home/florian/3A/Projet_Funeria/Funeria_V2/data/SP141_US2187_masks.tif",
+    "series": 0,
+    "source_z": 320,
+    "crop": {
+      "axes": "ZYX",
+      "crop_bounds": {
+        "z": [
+          300,
+          340
+        ],
+        "y": [
+          100,
+          500
+        ],
+        "x": [
+          100,
+          500
+        ]
+      },
+      "shape_zyx": [
+        40,
+        400,
+        400
+      ],
+      "offset_zyx": [
+        300,
+        100,
+        100
+      ],
+      "resampling": "none",
+      "coordinate_reference": "input_tiff_grid"
+    },
+    "note": "Support GT uniquement ; aucun acces aux coupes query."
+  }
+}

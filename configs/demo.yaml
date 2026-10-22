@@ -1,0 +1,21 @@
+manifest: examples/demo/manifest.yaml
+output_dir: null
+seed: 0
+preprocessing:
+  mode: fixed
+  lower: 0.0
+  upper: 1000.0
+prediction:
+  max_frames: 128
+  logit_threshold: 0.0
+  save_logits: false
+  export_tiff: true
+tracking:
+  enabled: false
+  uri: file:./mlruns
+  experiment: funeria-v2
+
+backend:
+  name: toy
+  threshold: 0.5
+  max_distance: 16.0

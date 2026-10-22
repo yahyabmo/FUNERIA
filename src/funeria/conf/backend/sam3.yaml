@@ -1,0 +1,7 @@
+name: sam3_pvs
+checkpoint: checkpoints/sam3.pt
+device: cuda
+precision: bfloat16
+offload_state: true
+cache_size: 2
+bpe_path: null

@@ -1,0 +1,50 @@
+# Episode de developpement : trois cibles presentes sur la coupe 320.
+# Placer dans Funeria_V2/examples/ ; les chemins sont relatifs a ce fichier.
+# Les valeurs relevees ne prouvent pas qu'un label = un os anatomique entier.
+# Conventions a valider : 0 = fond ; labels positifs = regions osseuses annotees.
+# exhaustive: true suppose une reference valide sur tout le crop pour les cibles.
+# Ce fichier n'etablit pas l'exhaustivite, l'alignement ni l'espacement physique.
+schema_version: 1
+episode_id: SP141_US2187_z300_340_3objects_dev
+specimen_id: SP141_US2187  # Identifiant de travail repris du nom de fichier.
+volume_id: SP141_US2187_dataset_initial
+split: development
+spacing_zyx: null
+unit: null
+
+image:
+  path: ../data/SP141_US2187_dataset_initial.tif
+  axes: ZYX  # Interpretation spatiale de l'axe T du TIFF, reprise du manifeste.
+  shape_zyx: [1707, 1722, 1816]
+  series: 0
+
+crop:
+  z: [300, 340]
+  y: [100, 500]
+  x: [100, 500]
+anchor_z: 320
+prompts: prompts_SP141_US2187_z320_3objects.json
+
+annotation:
+  path: ../data/SP141_US2187_masks.tif
+  axes: ZYX
+  shape_zyx: [1707, 1722, 1816]
+  series: 0
+  exhaustive: true  # A utiliser uniquement apres validation de la reference.
+  task: prompted
+  labels:
+    # Schema observe DANS CE CROP ; a recalculer si la region change.
+    foreground: [8, 15, 20, 110, 221]
+    background: [0]
+    ignore: []
+  object_labels:
+    # object_id du prompt -> valeur(s) correspondante(s) dans le masque.
+    20: [20]
+    110: [110]
+    221: [221]
+
+# 8 et 15 existent dans le crop mais sont absents de la coupe 320.
+# Ils restent des annotations connues, mais pas des cibles de cet episode.
+# Ne pas les placer dans ignore : un debordement sur ces regions doit etre compte.
+# Les prompts sont generes a partir du support z=320, origine simulated_from_gt.
+# Le score principal est query : les 39 coupes autres que le support z=320.

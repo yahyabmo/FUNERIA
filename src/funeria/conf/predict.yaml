@@ -1,0 +1,30 @@
+defaults:
+  - backend: toy
+  - _self_
+
+manifest: examples/demo/manifest.yaml
+output_dir: null
+seed: 0
+preprocessing:
+  mode: fixed
+  lower: 0.0
+  upper: 1000.0
+prediction:
+  max_frames: 128
+  logit_threshold: 0.0
+  save_logits: false
+  export_tiff: true
+tracking:
+  enabled: false
+  uri: file:./mlruns
+  experiment: funeria-v2
+
+hydra:
+  job:
+    chdir: false
+  run:
+    dir: runs/${now:%Y%m%d}/${now:%H%M%S_%f}
+  sweep:
+    dir: runs/multirun/${now:%Y%m%d_%H%M%S}
+    subdir: ${hydra.job.num}
+  searchpath: []

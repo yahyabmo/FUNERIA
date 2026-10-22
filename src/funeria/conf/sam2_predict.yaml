@@ -1,0 +1,8 @@
+# Composition spécifique : rend les YAML du package SAM2 visibles au builder officiel.
+defaults:
+  - predict
+  - override backend: sam2
+  - _self_
+hydra:
+  searchpath:
+    - pkg://sam2

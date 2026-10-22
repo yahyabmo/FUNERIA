@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "coordinates": "input_tiff_pixels_xy",
+  "objects": [
+    {"object_id": 1, "z": 320, "origin": "manual", "points": [[250, 250]], "labels": [1]}
+  ]
+}

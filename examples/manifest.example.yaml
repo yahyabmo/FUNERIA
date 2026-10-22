@@ -1,0 +1,36 @@
+# EXEMPLE FICTIF : remplacer dimensions, régions et labels après inventaire.
+schema_version: 1
+episode_id: urn_region_dev
+specimen_id: A_RENSEIGNER
+volume_id: A_RENSEIGNER
+split: development
+spacing_zyx: null
+unit: null
+image:
+  path: ../data/image.tif
+  axes: ZYX
+  shape_zyx: [640, 640, 640]
+  series: 0
+crop:
+  z: [300, 340]
+  y: [100, 500]
+  x: [100, 500]
+anchor_z: 320
+prompts: prompts.example.json
+annotation:
+  path: ../data/SP141_US2187_masks.tif
+  axes: ZYX
+  shape_zyx: [640, 640, 640]
+  exhaustive: true  # UNIQUEMENT si cette affirmation est validée.
+  task: prompted
+  labels:
+    foreground: [1]
+    background: [0]
+    ignore: []
+  object_labels:
+    1: [1]          # À changer selon les vraies valeurs du masque.
+  # Si exhaustive=false, validity est obligatoire (0/1, mêmes dimensions) :
+  # validity:
+  #   path: ../data/validity.tif
+  #   axes: ZYX
+  #   shape_zyx: [640, 640, 640]

@@ -1,0 +1,28 @@
+manifest: metadata/my_episode.yaml
+output_dir: null
+seed: 0
+preprocessing:
+  mode: percentile
+  percentiles: [1, 99]
+  sample_slices: 16
+  pixels_per_slice: 65536
+  seed: 0
+prediction:
+  max_frames: 128
+  logit_threshold: 0.0
+  save_logits: false
+  export_tiff: true
+tracking:
+  enabled: false
+  uri: file:./mlruns
+  experiment: funeria-v2
+
+backend:
+  name: sam2
+  checkpoint: checkpoints/sam2.1_hiera_base_plus.pt
+  model_config: configs/sam2.1/sam2.1_hiera_b+.yaml
+  device: cuda
+  precision: float32
+  offload_state: true
+  cache_size: 2
+  apply_postprocessing: false
