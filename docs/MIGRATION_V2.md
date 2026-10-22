@@ -12,6 +12,12 @@
 > traçables et comparables. Son fonctionnement logiciel a été testé ; son gain
 > de qualité sur les urnes réelles reste à mesurer.
 
+**Ajout pour la comparaison du 23 octobre :** un second mode SAM2 cherche
+automatiquement des régions sur **chaque coupe**, comme le parcours SAM V1.
+Il ne lit aucune annotation et n'est pas limité aux quatre objets d'un ancrage.
+Il produit une union binaire, **sans suivi d'identités 3D**. La découverte
+automatique ne garantit ni l'exhaustivité ni la justesse anatomique.
+
 L'objectif métier ne change pas : aider à segmenter les fragments osseux dans
 les images de tomographie d'urnes funéraires.
 
@@ -43,9 +49,9 @@ code d'origine remis au début du projet.
 |---|---|---|---|
 | Organisation | Pipeline Hydra/Lightning, scripts autonomes et notebooks ; voie LoRA séparée. | Paquet `funeria` avec lecteur, orchestrateur, adaptateurs, évaluateur et lanceur d'expériences. | Les modèles partagent les mêmes briques de données et de mesure. |
 | Modèle principal | SAM via Ultralytics ; voie SAM original + LoRA 2.5D distincte. Une référence SAM2 existe dans les expériences. | Prédicteur vidéo officiel **SAM2.1** intégré à la chaîne ; adaptateur **SAM3-PVS** également disponible. | La migration SAM2 ne se limite pas à changer le nom d'un checkpoint. |
-| Utilisation des coupes | Inférence SAM par coupe ; contexte voisin possible en 2.5D. | Les coupes Z forment une séquence ; propagation depuis un ancrage dans les deux directions. | Le modèle peut exploiter un état de suivi entre les coupes. |
-| Intervention / prompts | Grille de points filtrée par une région d'intérêt, mode automatique ou points ; scripts LoRA visant une inférence automatique. | Objets désignés par points, boîtes ou masques 2D sur **une coupe d'ancrage commune**. | La V2 actuelle est **guidée**, pas une détection automatique de tous les fragments. |
-| Résultat | Principalement un masque binaire, obtenu par union des propositions. | Masques par objet, union binaire et volume d'instances avec identifiants. | On conserve les objets séparément, sans garantir que leur séparation est correcte. |
+| Utilisation des coupes | Inférence SAM par coupe ; contexte voisin possible en 2.5D. | Mode vidéo bidirectionnel, ou nouveau mode automatique par coupe indépendante. | Choisir entre suivi guidé et recherche de nouvelles régions sur chaque coupe. |
+| Intervention / prompts | Grille de points filtrée par une région d'intérêt, mode automatique ou points ; scripts LoRA visant une inférence automatique. | Mode vidéo : objets indiqués sur un ancrage. Mode automatique : grille issue de l'image sur chaque coupe, sans annotation. | La comparaison de découverte utilise les deux modes automatiques, pas quatre points contre toute une grille. |
+| Résultat | Principalement un masque binaire, obtenu par union des propositions. | Mode vidéo : masques par objet, union et instances. Mode automatique : union seulement. | Ne pas attribuer des identités 3D aux propositions automatiques indépendantes. |
 | Données / géométrie | Prétraitement en cube et redimensionnement documentés ; chargement des volumes dans le datamodule. | Manifeste explicite, crop non nécessairement carré, conversions global/local, lecture TIFF partielle. | Le calcul peut être limité à une région sans imposer de cube préalable. |
 | Intensités | Normalisation et variantes gris/RGB ou 2.5D/CLAHE selon le parcours. | Fenêtrage fixe ou par percentiles, commun à l'épisode, puis conversion RGB8. | La transformation d'entrée est enregistrée et doit être fixée pour les comparaisons. |
 | Évaluation | IoU par coupe et cohérence entre coupes dans le pipeline principal ; autres métriques dans des scripts séparés. | Dice, IoU, précision, rappel et comptes de confusion ; scores volumiques et par coupe, par objet et union. | La mesure devient commune aux moteurs et réutilisable après inférence. |
@@ -96,14 +102,21 @@ conservés entre les coupes ; les chevauchements restent disponibles dans
 les masques par objet. Pour le volume d'instances, le plus grand logit
 détermine l'objet retenu ; à égalité, le plus petit identifiant gagne.
 
-**Bénéfice attendu :** mieux suivre un fragment dans la profondeur et faciliter
-l'analyse par objet. **Limites actuelles :**
+**Bénéfice attendu du mode vidéo :** mieux suivre un fragment dans la profondeur
+et faciliter l'analyse par objet. **Limites de ce mode :**
 
 - SAM2 n'est pas devenu un modèle entraîné en 3D sur les urnes.
 - Un objet absent de l'ancrage n'est pas automatiquement découvert.
 - Les corrections sur d'autres coupes et la fusion de blocs ne sont pas implémentées.
 - L'identité propagée peut être incorrecte ; elle doit être contrôlée visuellement.
 - La V2 ne propose pas encore une interface graphique d'annotation complète.
+
+Le mode **automatique par coupe**, lancé avec `funeria.automatic`, est
+distinct : grille de points sur l'image → prédicteur image officiel SAM2 →
+filtrage → union binaire. Il découvre des régions absentes des coupes
+précédentes, mais n'utilise pas la mémoire vidéo. Les compteurs de masques
+retenus peuvent inclure plusieurs propositions du même objet ; ce ne sont
+pas des nombres de fragments anatomiques.
 
 SAM3 désigne ici **SAM3-PVS**, pas la détection par texte PCS ni SAM3.1.
 Son adaptateur actuel est limité à **CUDA:0** et n'a pas le même niveau
@@ -225,13 +238,12 @@ de visualisation séparé, également depuis la racine V2 :
 
 ```bash
 python -m venv .venv-napari
-.venv-napari/bin/python -m pip install -e . "napari[pyqt6]"
+.venv-napari/bin/python -m pip install -e ".[visualization]"
 ```
 
 Ces commandes sont pour Linux. Sous Windows, utiliser
 `.venv-napari\Scripts\python.exe` à la place de `.venv-napari/bin/python`
-et exécuter le bloc Python ci-dessous dans un fichier ou un terminal Python,
-car la syntaxe shell `<<'PY'` est propre à Bash.
+et adapter la continuation des lignes à PowerShell.
 Un environnement Napari déjà fonctionnel peut être réutilisé, à condition
 d'y installer le paquet V2 avec `python -m pip install -e .`.
 
@@ -277,72 +289,29 @@ est ici un contrôle technique, pas une démonstration de difficulté résolue.*
 
 #### Étape 3 — Ouvrir le résultat superposé dans Napari
 
-Toujours depuis la racine V2, copier ce bloc dans un terminal Bash.
-Il lit le manifeste réellement utilisé, extrait **le même crop** que
-l'inférence et ouvre les instances en couche **Labels**, pas en image
-continue. Ouvrir directement le TIFF complet et le TIFF du crop sans
-recalage donnerait une superposition incorrecte.
+Depuis la racine V2, utiliser le script paramétrable
+[visualize.py](../src/funeria/visualize.py). Il extrait la **région commune**
+aux couches et ouvre les prédictions en couches **Labels**, pas en images
+continues. Aucun redimensionnement ni recalage implicite n'est effectué.
 
 ```bash
-.venv-napari/bin/python - <<'PY'
-import json
-from pathlib import Path
-
-import napari
-import numpy as np
-import tifffile
-import yaml
-
-from funeria.io.manifest import load_episode, volume_spec
-from funeria.io.tiff import TiffVolume
-
-# Pour une autre expérience, remplacer uniquement ce dossier par celui du run.
-run = Path("runs/demo_presentation")
-status = json.loads((run / "run_status.json").read_text())
-if status["status"] != "completed":
-    raise RuntimeError(f"Run non terminé : {status}")
-config = yaml.safe_load((run / "config_resolved.yaml").read_text())
-episode = load_episode(config["manifest"])
-
-def read_crop(spec):
-    with TiffVolume(spec) as reader:
-        return np.stack([
-            reader.plane(z, episode.crop)
-            for z in range(*episode.crop.z)
-        ])
-
-image = read_crop(episode.image)
-instances = tifffile.imread(run / "predictions/instances.tif")
-union = tifffile.imread(run / "predictions/union.tif")
-if image.shape != instances.shape or image.shape != union.shape:
-    raise ValueError("L'image et les prédictions doivent partager le même crop.")
-
-viewer = napari.Viewer(title="FUNERIA V2 — contrôle du résultat")
-viewer.add_image(image, name="Image source — crop", colormap="gray")
-viewer.add_labels(instances, name="Instances prédites", opacity=0.55)
-viewer.add_labels(union, name="Union prédite", visible=False)
-if episode.annotation is not None:
-    spec = volume_spec(episode.annotation, episode.manifest_path.parent)
-    viewer.add_labels(read_crop(spec), name="Annotation de référence", visible=False)
-
-viewer.dims.axis_labels = ("Z local au crop", "Y", "X")
-viewer.dims.set_point(0, episode.crop.local_z(episode.anchor_z))
-print("Crop global Z/Y/X :", episode.crop.z, episode.crop.y, episode.crop.x)
-print("Ancrage global Z :", episode.anchor_z)
-print("Métriques :", (run / "metrics_3d.json").read_text())
-napari.run()
-PY
+.venv-napari/bin/python -m funeria.visualize \
+  --manifest examples/demo_presentation/manifest.yaml \
+  --prediction "Instances prédites" runs/demo_presentation/predictions/instances.npy \
+  --prediction "Union prédite" runs/demo_presentation/predictions/union.npy \
+  --prediction "Annotation de référence" examples/demo_presentation/labels.tif \
+  --z 8
 ```
 
-Le script charge le crop en RAM pour l'affichage : rester sur une petite
-région pour la démonstration. Les coordonnées affichées sont **locales au
-crop, en voxels** ; aucune échelle physique n'est inventée. Le dossier du
-run et les chemins de sa configuration doivent rester accessibles depuis
-le répertoire de lancement d'origine.
+Les tableaux sont ouverts en lecture seule par mémoire mappée. Napari peut
+néanmoins allouer de la RAM/VRAM pour le rendu : commencer en 2D. Les couches
+sont translatées vers leurs coordonnées **globales en voxels**, sans inventer
+d'échelle physique. L'image et la première prédiction sont visibles ; activer
+les autres couches dans le panneau de gauche pour les comparer.
 
 #### Étape 4 — Vérifier le résultat pendant la démonstration
 
-1. La fenêtre s'ouvre sur l'ancrage : **Z global 8**, soit **Z local 6**.
+1. La fenêtre s'ouvre sur l'ancrage : **Z global 8**.
    Le crop synthétique a la forme **`(13, 56, 84)`**, en Z/Y/X.
 2. Faire défiler Z en vue 2D : deux objets sont visibles près de l'ancrage,
    avec les identifiants prédits **7 et 9**. Ils disparaissent naturellement
@@ -357,7 +326,7 @@ le répertoire de lancement d'origine.
 5. Passer en vue 3D avec le bouton **2D/3D** de Napari pour montrer la forme
    des objets, puis revenir en 2D pour contrôler les limites des masques.
    Cette vue ne prouve pas une calibration physique ou une qualité scientifique.
-6. Dans le terminal, vérifier le statut `evaluated`, le sous-ensemble principal
+6. Dans `metrics_3d.json`, vérifier le statut `evaluated`, le sous-ensemble principal
    `query` et le **Dice query de l'union égal à 1** attendu pour cette démo
    volontairement simple. Ne pas le présenter comme un score SAM.
 
@@ -378,8 +347,9 @@ python -m funeria.predict --config configs/sam2.yaml \
 
 Vérifier au préalable le chemin du checkpoint dans
 [configs/sam2.yaml](../configs/sam2.yaml). Pour calculer sur CPU, utiliser
-`--device cpu` avec `precision: float32`. Dans le bloc Napari, remplacer
-`runs/demo_presentation` par `runs/sam2_presentation`.
+`--device cpu` avec `precision: float32`. Dans la commande de visualisation,
+remplacer les chemins de prédictions `runs/demo_presentation` par
+`runs/sam2_presentation`, en gardant le manifeste de démonstration.
 **Le Dice parfait du moteur toy n'est pas une attente imposée à SAM2.**
 
 Le fichier SAM2 utilise par défaut un fenêtrage par percentiles, alors que
@@ -402,19 +372,19 @@ validité ; leur simple affichage ne signifie pas que tout le volume est annoté
 
 **Vérification de ce parcours le 22 octobre :** génération synthétique et
 prédiction `toy` exécutées dans un dossier temporaire, puis lecture des
-couches image/instances/union/annotation selon le bloc ci-dessus. Forme du
+couches image/instances/union/annotation. Forme du
 crop, ancrage local, identifiants et Dice query égal à 1 vérifiés.
-La syntaxe du bloc a été contrôlée, mais **la fenêtre et le rendu Napari
-n'ont pas été testés**, car Napari est absent de l'environnement utilisé.
-Prévoir un essai graphique avant la présentation. Ce contrôle ne remplace
-pas les tests d'intégration SAM2 ci-dessous.
+Le nouveau script remplace le bloc Python à copier. Prévoir un essai graphique
+avant la présentation ; les contrôles des tableaux et de la géométrie ne
+remplacent pas l'examen visuel ni les tests d'intégration SAM2 ci-dessous.
 
 ### Démo réelle préparée : SAM V1 et SAM2 sur l'urne entière en 640³
 
 **Objectif :** comparer visuellement les deux pipelines actuels sur la
-**même grille**, pas isoler l'effet du seul modèle. Les commandes d'inférence
-ci-dessous sont à lancer manuellement : elles n'ont pas été exécutées lors
-de la préparation de ce support.
+**même grille**, pas isoler l'effet du seul modèle. **Pour la comparaison
+de découverte, utiliser SAM2 automatique ci-dessous**, pas l'ancien run
+guidé limité à quatre objets. L'urne entière n'a pas été relancée ; le nouveau
+mode a été vérifié sur trois coupes réelles.
 
 #### A — Périmètre et limites de la comparaison
 
@@ -424,12 +394,67 @@ Les deux méthodes liront
 Le TIFF porte un axe générique `QYX` ; l'interprétation spatiale `ZYX`
 est reprise du prétraitement historique et déclarée dans le manifeste V2.
 
-| SAM V1 | SAM2 V2 |
-|---|---|
-| Checkpoint `sam_b.pt`, Ultralytics. | Checkpoint officiel `sam2.1_hiera_base_plus.pt`. |
-| Grille de prompts automatique et filtrage de régions sur chaque coupe. | Quatre points positifs sur Z=320, puis propagation sur les 640 coupes. |
-| Entrée 2.5D, coupes voisines à ±1 ; normalisation par coupe. | Coupe grise convertie en RGB8, fenêtrage par percentiles commun à l'épisode. |
-| Union binaire. | Union et instances des seuls objets désignés. |
+| SAM V1 | SAM2 automatique — recommandé | SAM2 vidéo guidé — autre usage |
+|---|---|---|
+| `sam_b.pt`, Ultralytics. | `sam2.1_hiera_base_plus.pt`, prédicteur image officiel. | Même checkpoint SAM2, prédicteur vidéo. |
+| Grille à pas 32, points limités à l'image brute >60, sur chaque coupe. | Même grille, même seuil >60, sur chaque coupe ; un masque par point et lots de 25. | Quatre points positifs sur Z=320, puis propagation. |
+| Score prédit >0,75 ; union après restriction aux intensités >60 et aire ≤5 % d'une coupe. | Mêmes seuils ; aucun filtre de stabilité ou NMS supplémentaire. | Pas de recherche automatique de nouveaux objets. |
+| Entrée 2.5D, normalisation par coupe. | Coupe grise RGB8, fenêtrage par percentiles commun au volume. | Coupe grise RGB8, même famille de prétraitement V2. |
+| Union binaire. | Union binaire, sans identités 3D. | Union et instances des quatre cibles. |
+
+Ces seuils reproduisent des réglages historiques, **pas des constantes
+scientifiquement validées**. La ROI d'intensité n'est pas une annotation.
+Un petit objet sans point de grille peut être manqué par les deux modes
+automatiques. Il n'y a aucun plafond de quatre masques dans le nouveau mode.
+Les architectures, résolutions internes et entrées 2.5D/RGB8 restent différentes :
+on compare des pipelines, pas uniquement les poids de deux modèles.
+
+**Contrôle court du nouveau mode**, depuis la racine V2 :
+
+```bash
+.venv/bin/python -m funeria.automatic \
+  --config configs/sam2_automatic_640.yaml --z 319 322 \
+  --output runs/comparison_640/sam2_automatic_preview
+```
+
+`--z 319 322` traite trois coupes, bornes de fin exclusives. Le fenêtrage est
+estimé sur le crop complet du manifeste, même pour ce contrôle court, pour
+conserver les mêmes intensités qu'au lancement complet.
+
+**Validation réelle exécutée le 22 octobre**, avec les réglages livrés :
+
+| Z | Points testés | Masques retenus avant union | Pixels de l'union |
+|---|---:|---:|---:|
+| 319 | 193 | 49 | 50 656 |
+| 320 | 193 | 47 | 40 508 |
+| 321 | 186 | 42 | 55 090 |
+
+Ce contrôle a pris environ **6,9 s**, chargement et exports inclus, sur la
+RTX 3080 ; pic CUDA alloué environ **1,34 Go**, réservé **2,10 Go**.
+Il démontre la découverte de nombreuses propositions, **pas leur qualité**.
+Ne pas extrapoler linéairement cette durée à toute l'urne. Le run de contrôle
+est `runs/comparison_640/sam2_automatic_grid_smoke_20261022`.
+
+**Lancement complet à effectuer manuellement, Napari fermé :**
+
+```bash
+.venv/bin/python -m funeria.automatic \
+  --config configs/sam2_automatic_640.yaml \
+  --output runs/comparison_640/sam2_automatic_full
+```
+
+La [configuration automatique](../configs/sam2_automatic_640.yaml) utilise
+le même manifeste 640³, mais **ne lit ni son fichier de prompts ni les
+annotations**. Pas d'étape `experiment --prepare-only` nécessaire.
+L'export est `predictions/union.tif` et `union.npy` ; aucun fichier
+d'instances n'est produit. `discovery_slices.csv` conserve points, propositions,
+masques retenus, pixels et durée par coupe. Une coupe sans point admissible
+donne une union vide et un compteur nul, pas un repli vers `toy`.
+Les métriques sont explicitement `not_evaluated` tant qu'une référence
+valide pour cette tâche exhaustive n'a pas été confirmée.
+La sortie doit être inexistante ; ne pas écraser le run guidé déjà obtenu.
+
+#### Variante guidée — à ne pas confondre avec le nouveau mode automatique
 
 Les points V2 fournis sont dans les labels **246, 45, 46 et 57** de
 l'annotation réduite, à Z=320. Ils sont enregistrés dans
@@ -454,8 +479,14 @@ annotations. Les scores internes V1 ne seront pas un comparatif chiffré V1/V2.
 
 #### B — Ressources et contrôles sans inférence
 
-Lors de la préparation : RTX 3080 **10 Go**, environ **16 Go de RAM totale**.
-La faisabilité d'un état SAM2 sur 640 coupes **n'est pas validée**. Le lecteur
+Le nouveau mode automatique libère les caractéristiques de l'image après
+chaque coupe et n'accumule pas d'état vidéo. Pour 640³, ses sorties denses
+NumPy + TIFF représentent environ **0,52 Go**, hors en-têtes et traces.
+
+Les remarques et les étapes de préparation ci-dessous concernent
+**uniquement la variante vidéo guidée** :
+RTX 3080 **10 Go**, environ **16 Go de RAM totale**.
+La faisabilité d'un état SAM2 sur 640 coupes n'est pas garantie. Le lecteur
 partiel et `offload_state: true` ne bornent pas les états du modèle ; le
 déport vers le CPU peut saturer la RAM. Aucune durée fiable n'est disponible.
 
@@ -519,7 +550,7 @@ du TIFF de sortie. Un TIFF partiel peut exister même après un échec V1.
 Pour vérifier uniquement la composition Hydra avant lancement, ajouter
 `--cfg job --resolve` à la commande Python : aucun modèle n'est alors exécuté.
 
-#### D — Commande SAM2 V2, à exécuter après la fin de SAM V1
+#### D — Ancienne commande SAM2 vidéo guidé, facultative
 
 Depuis la racine **Funeria_V2**, après l'étape B :
 
@@ -542,82 +573,71 @@ Une fois les deux inférences terminées, depuis la racine **Funeria_V2**,
 avec l'environnement Napari préparé plus haut :
 
 ```bash
-.venv-napari/bin/python - <<'PY'
-import json
-from pathlib import Path
-
-import napari
-import numpy as np
-import tifffile
-
-from funeria.io.manifest import load_episode
-from funeria.prompts import load_prompts
-
-run = Path("runs/comparison_640/sam2_full")
-v1 = Path("../FUNERIA/logs/eval/runs/presentation_sam_640/sam_urn_segmentation.tiff")
-episode = load_episode("examples/manifest_SP141_US2187_640.yaml")
-status = json.loads((run / "run_status.json").read_text())
-meta = json.loads((run / "predictions/metadata.json").read_text())
-if status["status"] != "completed" or not meta["complete"]:
-    raise RuntimeError("Le run SAM2 n'est pas complet.")
-if meta["volume_id"] != episode.volume_id or meta["crop_bounds"] != {
-    axis: [0, 640] for axis in "zyx"
-}:
-    raise ValueError("SAM2 ne correspond pas au volume complet 640³ attendu.")
-
-# Fichiers locaux non compressés produits par ces deux parcours.
-image = tifffile.memmap(episode.image.path, mode="r")
-sam = tifffile.memmap(v1, mode="r")
-sam2 = np.load(run / "predictions/union.npy", mmap_mode="r", allow_pickle=False)
-instances = np.load(run / "predictions/instances.npy", mmap_mode="r", allow_pickle=False)
-if any(arr.shape != (640, 640, 640) for arr in (image, sam, sam2, instances)):
-    raise ValueError("Volumes incomplets ou grilles différentes ; comparaison refusée.")
-
-# Désaccord de prédictions, PAS carte d'erreurs par rapport à une référence.
-disagreement = np.zeros(sam.shape, dtype=np.uint8)
-for z in range(640):
-    a, b = sam[z] > 0, sam2[z] > 0
-    disagreement[z][a & ~b] = 1
-    disagreement[z][b & ~a] = 2
-
-viewer = napari.Viewer(title="Urne 640³ — SAM V1 / SAM2 guidé")
-viewer.add_image(image, name="Même image source", colormap="gray")
-viewer.add_labels(sam, name="SAM V1 — union", opacity=0.5)
-viewer.add_labels(sam2, name="SAM2 — union de 4 cibles", opacity=0.5, visible=False)
-viewer.add_labels(instances, name="SAM2 — instances", visible=False)
-viewer.add_labels(disagreement, name="Désaccord : 1=SAM seul, 2=SAM2 seul", visible=False)
-points = np.array([
-    [p.z, y, x] for p in load_prompts(episode) for x, y in p.points
-])
-viewer.add_points(points, name="4 points SAM2 sur Z=320", size=8, face_color="yellow")
-viewer.dims.axis_labels = ("Z", "Y", "X")
-viewer.dims.set_point(0, 320)
-napari.run()
-PY
+.venv-napari/bin/python -m funeria.visualize \
+  --manifest examples/manifest_SP141_US2187_640.yaml \
+  --prediction "SAM1" ../FUNERIA/logs/eval/runs/presentation_sam_640/sam_urn_segmentation.tiff \
+  --prediction "SAM2 automatique" runs/comparison_640/sam2_automatic_full \
+  --z 320 --disagreement
 ```
 
 En vue 2D, désactiver SAM V1 et activer SAM2, puis faire l'inverse sur
 **les mêmes coupes** : commencer par Z=320, puis 300, 340 et des coupes
-plus éloignées. Les points jaunes ne guident SAM2 que sur Z=320.
+plus éloignées lorsque le volume complet sera disponible.
+Pour le test court, remplacer uniquement le dossier SAM2 par
+`runs/comparison_640/sam2_automatic_grid_smoke_20261022`. L'image et SAM1
+sont découpés sur la région commune Z=319–321 ; les coordonnées affichées
+restent globales.
+Il n'y a plus quatre points jaunes : la grille est générée sur chaque coupe.
 L'image complète contient aussi le padding ajouté lors de la réduction
 historique : ne pas confondre ce bord artificiel avec une zone anatomique.
 
 Les deux unions sont des couches binaires ; leur couleur n'est pas un score.
 La carte de désaccord montre **où les sorties diffèrent**, pas qui a raison.
-La plupart des régions trouvées seulement par SAM V1 peuvent être des objets
-non désignés à SAM2. Pour juger la propagation, suivre d'abord les quatre
-cibles et examiner leurs contours et leur continuité.
+Les deux moteurs recherchent désormais des régions sur toute l'image ; comparer
+les contours, les régions manquées et les débordements, sans considérer une
+plus grande surface prédite comme une amélioration automatique. Aucun suivi
+vidéo ni identité 3D n'est revendiqué par cette comparaison.
 
 Rester en 2D pour la première comparaison. La carte de désaccord consomme
 environ 262 Mo de RAM ; une vue 3D de toutes les couches peut utiliser
 beaucoup plus de RAM/VRAM. N'activer qu'une prédiction à la fois.
 Cette démo ne comporte pas de recalage automatique : la même grille est
 assurée par les fichiers d'entrée et l'absence de redimensionnement ajouté.
+Le TIFF SAM1 n'a pas de sidecar d'identité : le script vérifie sa forme,
+mais l'utilisateur reste responsable de confirmer qu'il vient de cette image.
+
+**Choisir ce que l'on visualise :**
+
+- `--prediction NOM CHEMIN` est répétable : un ou plusieurs résultats.
+  Un dossier de run V2 charge son union ; un fichier TIFF/NPY peut désigner
+  explicitement une union, des instances ou une annotation entière.
+- `--manifest CHEMIN` fournit l'image, les axes et la région source.
+  Sinon utiliser `--image CHEMIN` ; `--axes ZYX` déclare ses axes par défaut.
+- Un fichier sans sidecar est supposé en **ZYX sur toute la grille source**.
+  Un crop doit conserver ses métadonnées V2 ; les grilles incompatibles,
+  runs V2 incomplets et régions sans intersection sont refusés.
+- `--z N` choisit la coupe globale initiale, sinon le milieu de la région.
+- `--disagreement` exige exactement deux prédictions : 1 = première seule,
+  2 = seconde seule, 0 = accord sur leur présence/absence. Ce n'est pas un
+  score de qualité ni une comparaison d'identifiants d'instances.
+- Ajouter `--check-only` vérifie les entrées sans ouvrir Napari ni allouer
+  la carte de désaccord. `--help` affiche toutes les options.
+- TIFF mappables non compressés et NPY scalaires 3D uniquement ; labels
+  entiers non négatifs. Pas de chargement intégral caché d'un TIFF compressé.
 
 **Contrôles de préparation :** dimensions et types TIFF lus, présence des
 poids vérifiée, composition Hydra V1 contrôlée sans exécution du modèle,
-plan et préparation SAM2 contrôlés sans chargement du réseau. Les
-inférences complètes et le rendu Napari comparatif restent à exécuter.
+plan et préparation SAM2 contrôlés sans chargement du réseau. Le
+nouveau mode automatique a aussi été exécuté sur trois coupes réelles, avec
+lecture des exports et contrôle de géométrie. Aucune nouvelle inférence sur
+l'urne entière n'a été lancée lors de cet ajout.
+
+**Script de visualisation ajouté ensuite :** commande `--check-only` vérifiée
+sur les résultats complets SAM1 et SAM2 automatique disponibles ; ouverture
+Napari vérifiée sur la région Z=319–321 avec quatre couches (image, deux
+prédictions et désaccord), origine globale Z=319 et coupe initiale Z=320.
+La fenêtre de test a été refermée. Le rendu doit encore être relu visuellement
+sur la session utilisée pendant la présentation.
 
 ### Pour conclure scientifiquement sur la différence V1 / V2
 
@@ -633,8 +653,9 @@ Préparer le comparatif ainsi :
    dont les contours sont peu contrastés ou proche d'un autre fragment.
    Ne pas sélectionner uniquement un cas qui favorise SAM2.
 2. Figer la grille, la région, les coupes évaluées et les annotations valides.
-   Déclarer les prompts de chaque méthode et leur coût humain : la grille de
-   prompts V1 et l'ancrage V2 ne sont pas le même protocole.
+   Déclarer les prompts et leur coût humain : comparer les grilles des deux
+   modes automatiques, ou annoncer explicitement la différence si l'on choisit
+   l'ancrage du mode vidéo guidé V2.
 3. Exécuter le pipeline historique SAM V1 et le pipeline SAM2 V2, puis
    remettre leurs résultats dans **exactement le même repère**. Une V1
    redimensionnée en cube ne se superpose pas directement à un crop natif V2.
@@ -659,10 +680,17 @@ Pour la présentation, séparer donc clairement :
 
 ## 6. Ce qui est validé — et ce qui ne l'est pas
 
-Les résultats ci-dessous sont **ceux rapportés dans la documentation du
-projet**, notamment [AVANCEMENT.md](AVANCEMENT.md) pour le 22 octobre.
-La présente révision du support repose sur une lecture comparative du code
-et des documents ; elle ne constitue pas une nouvelle exécution des tests.
+**Ajout du mode automatique :** 43 tests ciblés réussis (découverte, grille,
+filtrage, stockage, CLI, structure et non-régression guidée), plus un test
+d'intégration SAM2 image réel réussi sur volume synthétique avec CUDA.
+Le contrôle de trois coupes réelles et ses exports sont détaillés en §5.
+Le chargement des tableaux du bloc Napari comparatif a été vérifié sur ces
+sorties, **pas le rendu de sa fenêtre graphique**. Aucun gain scientifique
+ni exécution automatique de l'urne entière n'est revendiqué.
+
+Les résultats du tableau suivant sont les **contrôles antérieurs rapportés
+dans la documentation**, notamment [AVANCEMENT.md](AVANCEMENT.md), avant cet
+ajout. Ils ne constituent pas une nouvelle suite complète du mode automatique.
 
 | Contrôle rapporté au 22 octobre 2026 | Résultat | Ce que l'on peut en conclure |
 |---|---|---|
@@ -743,6 +771,7 @@ un test logiciel réussi.
 |---|---|---|
 | Lecture / données | [one_urn_datamodule.py](../../FUNERIA/src/data/one_urn_datamodule.py), [redim_urn.py](../../FUNERIA/src/utils/redim_urn.py) | [io/tiff.py](../src/funeria/io/tiff.py), [io/manifest.py](../src/funeria/io/manifest.py), [geometry.py](../src/funeria/geometry.py) |
 | Inférence | [sam_module.py](../../FUNERIA/src/models/sam_module.py), [eval.py](../../FUNERIA/src/eval.py) | [runner.py](../src/funeria/runner.py), [sam2_backend.py](../src/funeria/backends/sam2_backend.py), [sam3_backend.py](../src/funeria/backends/sam3_backend.py) |
+| Découverte automatique par coupe | [sam_module.py](../../FUNERIA/src/models/sam_module.py) — mode grille | [automatic.py](../src/funeria/automatic.py), [sam2_automatic.py](../src/funeria/backends/sam2_automatic.py), [stockage union](../src/funeria/io/automatic.py) |
 | Prompts / sorties | [sam_module.py](../../FUNERIA/src/models/sam_module.py) | [prompts.py](../src/funeria/prompts.py), [predictions.py](../src/funeria/io/predictions.py), [export.py](../src/funeria/io/export.py) |
 | Mesures | [sam_module.py](../../FUNERIA/src/models/sam_module.py), [compare_tiff_metrics.py](../../FUNERIA/src/compare_tiff_metrics.py) | [metrics.py](../src/funeria/metrics.py), [evaluation.py](../src/funeria/evaluation.py) |
 | Expériences / suivi | [configs/](../../FUNERIA/configs), [scripts/](../../FUNERIA/scripts) | [experiment.py](../src/funeria/experiment.py), [experiments/](../src/funeria/experiments), [tracking/](../src/funeria/tracking) |

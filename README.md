@@ -1,14 +1,19 @@
-# FUNERIA V2 — segmentation volumique guidée
+# FUNERIA V2 — segmentation guidée et découverte automatique
 
 FUNERIA V2 est un projet Python de segmentation de volumes TIFF d'urnes, destiné à
 expérimenter la segmentation de fragments osseux avec **SAM2** et **SAM3-PVS**.
 La version du paquet est **0.1.0**.
 
-Le principe est de définir une région du volume et de fournir des indications
+Le principe du parcours guidé est de définir une région et de fournir des indications
 (points, boîtes ou masques 2D) sur une coupe d'ancrage. Le moteur propage ensuite
 la segmentation dans les deux directions de l'axe Z. Si des annotations sont
 disponibles, les prédictions peuvent être évaluées avec Dice, IoU, précision et rappel.
 Ce n'est pas une détection automatique de tous les fragments de l'urne.
+
+Un mode distinct **SAM2 automatique par coupe** recherche des régions avec une
+grille de points issue de l'image, sans prompts d'annotation ni ancrage :
+`python -m funeria.automatic`. Il produit une union binaire sans suivi
+d'identités 3D ; la découverte exhaustive et la qualité ne sont pas garanties.
 
 **Pour installer et lancer le projet pas à pas : [Guide de lancement](LANCEMENT.md).**
 
@@ -17,6 +22,8 @@ Ce n'est pas une détection automatique de tous les fragments de l'urne.
 - Lecture de volumes TIFF, sélection d'un crop et gestion explicite des coordonnées.
 - Prétraitement des intensités et conversion des coupes en RGB8 pour les modèles.
 - Backends interchangeables : `toy` pour les tests CPU, `sam2` et `sam3_pvs`.
+- SAM2 image automatique via une CLI séparée : grille sur chaque coupe,
+  filtres explicites et union NumPy/TIFF ; aucun état vidéo accumulé.
 - Lanceur d'expériences : sélection de région et d'objets, préparation des prompts,
   exécution d'un cas ou d'une campagne de variantes.
 - Export des masques et instances en NumPy/TIFF, métriques globales et par coupe.
@@ -73,6 +80,8 @@ src/funeria/
   evaluation.py           Métriques des prédictions enregistrées
   runner.py               Orchestration, sans détails des modèles
   predict.py              CLI YAML
+  automatic.py            CLI SAM2 image : découverte indépendante par coupe
+  visualize.py            CLI Napari : image, prédictions et désaccord facultatif
   experiment.py           CLI principale des expériences et campagnes
   experiments/            Régions, sélection, préparation, exécution, synthèse
   hydra_app.py            Même moteur, configuration Hydra
@@ -135,6 +144,60 @@ L'adaptateur SAM3 actuel est limité à CUDA:0. Un échec d'import ou de checkpo
 une erreur : il n'est jamais remplacé silencieusement par le backend de test.
 Le TIFF n'est pas encodé en JPEG/MP4 ; le passage du gris vers RGB8 est néanmoins une
 quantification explicite. Les transformations de modèle restent propres à chaque famille.
+
+## Découverte SAM2 automatique, comparable au parcours SAM V1
+
+Après installation de SAM2, depuis la racine V2 avec les données réduites
+640³ du dossier historique voisin :
+
+```bash
+# Contrôle de trois coupes ; fin exclusive, sortie neuve.
+python -m funeria.automatic --config configs/sam2_automatic_640.yaml \
+  --z 319 322 --output runs/comparison_640/sam2_automatic_preview
+
+# Urne entière, à lancer séparément une fois le contrôle relu.
+python -m funeria.automatic --config configs/sam2_automatic_640.yaml \
+  --output runs/comparison_640/sam2_automatic_full
+```
+
+Adapter [la configuration](configs/sam2_automatic_640.yaml) et le
+[manifeste](examples/manifest_SP141_US2187_640.yaml) pour d'autres données.
+Ce parcours ne lit ni prompts ni annotation. Il ne passe pas par le runner
+vidéo, Hydra ou le lanceur `experiment`. Même grille/ROI/filtres d'aire que
+SAM V1, mais prétraitements et modèles différents : pas de garantie de gain.
+Les propositions ne sont pas des identités anatomiques ; seules leurs unions
+sont enregistrées. Les métriques sont explicitement non évaluées.
+Voir le [comparatif et la visualisation Napari](docs/MIGRATION_V2.md).
+
+## Visualiser et comparer avec Napari
+
+Dans un environnement Napari fonctionnel où le paquet est installé
+(`python -m pip install -e ".[visualization]"` pour installer aussi Napari/Qt) :
+
+```bash
+python -m funeria.visualize \
+  --manifest examples/manifest_SP141_US2187_640.yaml \
+  --prediction "SAM1" ../FUNERIA/logs/eval/runs/presentation_sam_640/sam_urn_segmentation.tiff \
+  --prediction "SAM2 automatique" runs/comparison_640/sam2_automatic_full \
+  --z 320 --disagreement
+```
+
+Répéter `--prediction NOM CHEMIN` pour choisir les résultats ; un run V2 ouvre
+son union, un fichier TIFF/NPY ouvre directement ses labels. Au lieu du
+manifeste, `--image CHEMIN --axes ZYX` déclare une image source.
+Les TIFF doivent être mappables, les NPY scalaires 3D, les labels entiers
+non négatifs. Les axes des prédictions sont ZYX.
+Les crops V2 sont alignés via leurs métadonnées ; seule la région commune
+est affichée et les coordonnées restent globales en voxels.
+Sans sidecar, un fichier doit couvrir toute la grille source ; son origine
+physique n'est pas vérifiable automatiquement.
+
+Ajouter `--check-only` pour contrôler les entrées sans interface graphique.
+`--disagreement` exige deux prédictions et compare leur premier plan, pas
+leurs identités ni leur qualité. La première prédiction est visible au
+démarrage ; activer les autres dans le panneau des couches.
+La commande installée `funeria-visualize` est équivalente après réinstallation
+editable du paquet. Voir [le guide](LANCEMENT.md) pour l'environnement séparé.
 
 ## Lanceur d'expériences
 
@@ -237,9 +300,12 @@ python -m funeria.analytics runs/demo_quickstart --output runs/demo_quickstart_a
 ## Limites à connaître avant une expérience
 
 La v0.1 traite un épisode explicitement délimité, sans resampling spatial, avec un crop XY fixe.
-Tous les objets sont indiqués sur la même coupe d'ancrage et propagés dans deux états indépendants.
+Dans le parcours vidéo guidé, tous les objets sont indiqués sur la même coupe
+d'ancrage et propagés dans deux états indépendants.
 Les supports peuvent être des points, des boîtes ou des masques 2D. Pas d'ajout interactif
-après propagation, ni de découverte exhaustive des fragments, ni de fusion multi-axes ou de blocs.
+après propagation, ni de découverte de nouveaux fragments dans ce parcours,
+ni de fusion multi-axes ou de blocs. Le mode image automatique distinct recherche
+des régions sur chaque coupe mais ne garantit pas une découverte exhaustive.
 
 La mémoire **des images** est bornée par un petit cache ; celle **des états SAM** ne l'est pas.
 La limite `prediction.max_frames=128` est un garde-fou modifiable, pas une garantie anti-OOM.

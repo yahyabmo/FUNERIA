@@ -245,11 +245,101 @@ vers CPU ou de SAM vers `toy` : une erreur reste explicite.
 |---|---|---|
 | `toy` | Oui, sans PyTorch | Reste sur CPU |
 | `sam2` | Oui, `cpu` et `float32` | Oui, `cuda` |
+| `sam2_automatic` (CLI séparée `funeria.automatic`) | Oui, `cpu` et `float32` | Oui, `cuda` |
 | `sam3_pvs` | Non dans cet adaptateur | Oui, CUDA:0 uniquement |
 
 ## 4. Lancer une expérience sur les données réelles
 
-### Renseigner la configuration commune
+### Choisir : découverte automatique ou suivi guidé
+
+Pour rechercher de nouvelles régions sur **chaque coupe**, comme dans le
+parcours SAM V1, utiliser le prédicteur image SAM2 après installation :
+
+```bash
+python -m funeria.automatic --config configs/sam2_automatic_640.yaml \
+  --z 319 322 --output runs/comparison_640/sam2_automatic_preview
+
+# À lancer manuellement après relecture du contrôle court, Napari fermé.
+python -m funeria.automatic --config configs/sam2_automatic_640.yaml \
+  --output runs/comparison_640/sam2_automatic_full
+```
+
+Le premier appel traite `[319, 322[`, soit trois coupes, le second toutes les
+coupes du manifeste. Les dossiers de sortie doivent être inexistants.
+La [configuration fournie](configs/sam2_automatic_640.yaml) référence les TIFF
+640³ du projet historique voisin ; adapter le manifeste et les poids si besoin.
+`--device cpu|cuda` est disponible ; le CPU nécessite `precision: float32`.
+Les chemins du YAML sont relatifs au répertoire de lancement.
+
+Ce mode ne lit **aucun prompt ni masque d'annotation**. La grille à pas 32
+est filtrée par l'image brute >60, les masques par un score prédit >0,75 et
+une aire maximale de 5 % d'une coupe après restriction à cette ROI.
+Ces valeurs sont propres à cette comparaison, pas universelles.
+Un seul masque est demandé par point ; aucun filtre de stabilité supplémentaire.
+Le fenêtrage reste celui du crop complet, même pour le contrôle court.
+
+Sorties : union NumPy/TIFF, `discovery_slices.csv`, configuration, provenance,
+ressources et statut. **Pas d'instances suivies, de métriques scientifiques ni
+de limite de quatre objets**. Les caractéristiques de chaque image sont
+libérées après sa prédiction ; il n'y a pas d'état vidéo global.
+La recherche automatique peut encore manquer des régions ou en segmenter de
+fausses. La [migration](docs/MIGRATION_V2.md) donne la comparaison Napari.
+
+Pour **suivre des objets désignés** dans les deux directions Z, conserver
+le parcours vidéo guidé ci-dessous (`funeria.experiment` / `funeria.predict`).
+Les configurations des deux modes ne sont pas interchangeables.
+
+### Comparer les résultats avec le script Napari
+
+Pour isoler les dépendances graphiques de celles de SAM, utiliser votre
+environnement Napari existant ou en créer un distinct :
+
+```bash
+python -m venv .venv-napari
+.venv-napari/bin/python -m pip install -e ".[visualization]"
+```
+
+Si cet environnement existe déjà, ne pas le recréer. Depuis la racine V2 :
+
+```bash
+.venv-napari/bin/python -m funeria.visualize \
+  --manifest examples/manifest_SP141_US2187_640.yaml \
+  --prediction "SAM1" ../FUNERIA/logs/eval/runs/presentation_sam_640/sam_urn_segmentation.tiff \
+  --prediction "SAM2 automatique" runs/comparison_640/sam2_automatic_full \
+  --z 320 --disagreement
+```
+
+Sous Windows, utiliser `.venv-napari\Scripts\python.exe` et adapter les
+continuations de ligne. Napari demande une session graphique Qt/OpenGL.
+Aucun modèle n'est chargé et aucune prédiction n'est recalculée.
+
+Paramètres utiles :
+
+| Option | Fonction |
+|---|---|
+| `--manifest CHEMIN` | Image, axes, identité et région source depuis un manifeste. |
+| `--image CHEMIN --axes ZYX` | Alternative sans manifeste ; axes de l'image déclarés explicitement (ZYX par défaut). |
+| `--prediction NOM CHEMIN` | Répétable : run V2, dossier de prédictions, TIFF ou NPY. Un dossier ouvre l'union ; un fichier peut ouvrir les instances. |
+| `--z N` | Coupe globale initiale ; milieu de la région commune par défaut. |
+| `--disagreement` | Pour exactement deux prédictions : 1 = première seule, 2 = seconde seule, 0 = même présence/absence. |
+| `--check-only` | Vérifications sans Napari ni allocation de la carte de désaccord. |
+| `--help` | Aide de la commande. |
+
+Le chemin du résultat SAM2 peut être remplacé par celui du contrôle court :
+l'image et SAM1 seront automatiquement découpés sur l'intersection spatiale
+des résultats, indiquée dans le terminal, sans redimensionnement ni recalage.
+Les TIFF/NPY 3D sont ouverts en lecture seule par mémoire mappée ; un TIFF
+compressé non mappable est refusé avec une erreur explicite. Les labels
+doivent être entiers non négatifs. Les fichiers sans métadonnées doivent
+être en ZYX sur toute la grille source ; même forme ne prouve pas même origine.
+
+L'image et la première prédiction sont visibles au départ. Basculer la
+visibilité des couches pour comparer les contours ; n'activer qu'une
+prédiction à la fois. Les couleurs des labels ne sont pas des scores et la
+carte de désaccord n'est pas une vérité terrain. Pour 640³, elle ajoute
+environ 262 Mo de RAM ; commencer en 2D.
+
+### Renseigner la configuration commune du parcours guidé
 
 Vérifier [configs/experiment.yaml](configs/experiment.yaml). Les valeurs fournies
 font référence à l'exemple local `SP141_US2187` ; les adapter à ses propres données :
