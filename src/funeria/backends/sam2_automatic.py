@@ -1,6 +1,7 @@
 """Découverte SAM2 par grille sur chaque coupe, sans état vidéo ni annotation."""
 from __future__ import annotations
 from pathlib import Path
+from typing import Generator
 import numpy as np
 from .torch_context import inference_context
 
@@ -54,6 +55,20 @@ class Sam2AutomaticBackend:
         return self.info.copy()
 
     def segment(self, rgb: np.ndarray, raw: np.ndarray) -> tuple[np.ndarray, dict]:
+        stats = {}
+        union = np.zeros(raw.shape, dtype=bool)
+        for mask, _ in self._masks(rgb, raw, stats):
+            union |= mask
+        stats["foreground_pixels"] = int(union.sum())
+        return union, stats
+
+    def proposals(self, rgb: np.ndarray, raw: np.ndarray
+                  ) -> Generator[tuple[np.ndarray, float], None, None]:
+        """Même découverte que segment(), sans perdre les masques individuels."""
+        return self._masks(rgb, raw, {})
+
+    def _masks(self, rgb: np.ndarray, raw: np.ndarray,
+               stats: dict) -> Generator[tuple[np.ndarray, float], None, None]:
         if raw.ndim != 2 or not np.isfinite(raw).all():
             raise ValueError("Coupe scalaire 2D finie requise.")
         h, w = raw.shape
@@ -65,11 +80,10 @@ class Sam2AutomaticBackend:
         xx, yy = np.meshgrid(xs, ys)
         points = np.column_stack((xx.ravel(), yy.ravel()))
         points = points[roi[points[:, 1], points[:, 0]]]
-        union = np.zeros((h, w), dtype=bool)
-        stats = {"points": len(points), "proposals": 0, "kept_masks": 0,
-                 "foreground_pixels": 0, "roi_pixels": int(roi.sum())}
+        stats.update(points=len(points), proposals=0, kept_masks=0,
+                     foreground_pixels=0, roi_pixels=int(roi.sum()))
         if not len(points):
-            return union, stats
+            return
         max_area = int(h * w * self.max_area_ratio)
         try:
             with inference_context(self.device, self.precision):
@@ -86,18 +100,18 @@ class Sam2AutomaticBackend:
                         raise ValueError("SAM2 doit retourner un masque natif et un score par point.")
                     if not np.isin(masks, [0, 1]).all() or not np.isfinite(scores).all():
                         raise ValueError("Masques binaires et scores finis SAM2 requis.")
-                    selected = masks[scores.reshape(-1) > self.pred_iou_thresh]
+                    scores = scores.reshape(-1)
+                    keep = scores > self.pred_iou_thresh
+                    selected = masks[keep]
                     stats["proposals"] += len(selected)
-                    for mask in selected:
+                    for mask, score in zip(selected, scores[keep]):
                         clipped = mask.astype(bool) & roi
                         area = int(clipped.sum())
                         if area > 0 and self.min_area <= area <= max_area:
-                            union |= clipped
                             stats["kept_masks"] += 1
+                            yield clipped, float(score)
         finally:
             self.predictor.reset_predictor()
-        stats["foreground_pixels"] = int(union.sum())
-        return union, stats
 
     def close(self) -> None:
         self.predictor = None

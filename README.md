@@ -169,6 +169,24 @@ Les propositions ne sont pas des identités anatomiques ; seules leurs unions
 sont enregistrées. Les métriques sont explicitement non évaluées.
 Voir le [comparatif et la visualisation Napari](docs/MIGRATION_V2.md).
 
+## Exploration par cubes avec mémoire des objets — expérimental
+
+Un nouveau parcours séparé combine découverte automatique, propagation SAM2
+selon plusieurs axes et registre global d'identifiants entre cubes chevauchants.
+Les identités reposent sur des preuves de recouvrement, pas sur une ressemblance
+entre régions disjointes. Les cas ambigus sont enregistrés sans fusion automatique.
+
+```bash
+python -m funeria.cube_discovery --config configs/sam2_cubes_640.yaml --check-only
+python -m funeria.cube_discovery --config configs/sam2_cubes_640.yaml \
+  --output runs/cubes_first
+```
+
+La configuration commence sur deux petits cubes, pas sur l'urne entière.
+Lire [le fonctionnement, les limites et la visualisation](docs/DECOUVERTE_CUBES.md)
+avant d'agrandir la région. Ce mode ne remplace pas la comparaison automatique
+SAM1/SAM2 existante et ne revendique pas une validation anatomique.
+
 ## Visualiser et comparer avec Napari
 
 Dans un environnement Napari fonctionnel où le paquet est installé

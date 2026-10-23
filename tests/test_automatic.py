@@ -79,6 +79,25 @@ def test_new_objects_discovered_without_anchor(backend_factory):
     assert len(predictor.grids) == 2 and predictor.reset_count == 2
 
 
+def test_proposals_keep_individual_masks_without_changing_segment(backend_factory):
+    first = np.zeros((4, 4), bool)
+    first[:2, :2] = True
+    second = ~first
+    predictor = Predictor([first, second])
+    backend = backend_factory(predictor, grid_stride=2, max_area_ratio=1)
+    raw = np.full((4, 4), 100)
+    rgb = np.zeros((4, 4, 3), np.uint8)
+    proposals = list(backend.proposals(rgb, raw))
+    assert len(proposals) == 4 and all(score == 0.9 for _, score in proposals)
+    union, stats = backend.segment(rgb, raw)
+    np.testing.assert_array_equal(union, np.logical_or.reduce([mask for mask, _ in proposals]))
+    assert stats["kept_masks"] == 4 and predictor.reset_count == 2
+    stream = backend.proposals(rgb, raw)
+    next(stream)
+    stream.close()
+    assert predictor.reset_count == 3
+
+
 def test_masks_clipped_before_area_filter_and_union(backend_factory):
     raw = np.zeros((10, 10))
     raw[1:3, 1:3] = 100
