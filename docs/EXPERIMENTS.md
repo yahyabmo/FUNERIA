@@ -1,5 +1,10 @@
 # FUNERIA — un lanceur pour les expériences
 
+Pour les initialisations multi-Z, corrections à budget fixé, propagation
+directionnelle, cycles et diagnostics d'instances, voir les
+[protocoles zero-shot E0–E5](PROPAGATION.md) et leur
+[configuration commune](../configs/propagation.yaml).
+
 Cette extension remplace le workflow fondé sur des préparateurs spécifiques à chaque exemple.
 Elle s'ajoute au paquet V2 livré précédemment. Elle ne remplace ni les backends SAM,
 ni le lecteur TIFF, ni le runner, ni vos configurations de modèles, ni le manifeste source.

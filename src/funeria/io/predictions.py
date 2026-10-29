@@ -9,16 +9,18 @@ from .json_utils import write_json
 
 class PredictionStore:
     def __init__(self, path: Path, shape: tuple[int, int, int], object_ids: tuple[int, ...],
-                 threshold: float = 0.0, save_logits: bool = False):
+                 threshold: float = 0.0, save_logits: bool = False, *, extra_bytes: int = 0):
         self.path, self.shape = Path(path), shape
         self.ids = tuple(sorted(object_ids))
         if not self.ids or len(set(self.ids)) != len(self.ids):
             raise ValueError("Identifiants de sortie vides ou dupliqués.")
         if not np.isfinite(threshold):
             raise ValueError("Seuil non fini.")
+        if type(extra_bytes) is not int or extra_bytes < 0:
+            raise ValueError("Réserve disque supplémentaire invalide.")
         self.threshold, self.seen = threshold, np.zeros(shape[0], dtype=bool)
         self.path.mkdir(parents=True, exist_ok=False)
-        estimated = int(np.prod(shape)) * (len(self.ids) * (5 if save_logits else 1) + 5)
+        estimated = int(np.prod(shape)) * (len(self.ids) * (5 if save_logits else 1) + 5) + extra_bytes
         if shutil.disk_usage(self.path).free < estimated * 1.1:
             raise OSError(f"Espace disque insuffisant : au moins {estimated} octets nécessaires.")
         self.masks = self._new("object_masks", np.uint8, (len(self.ids), *shape))

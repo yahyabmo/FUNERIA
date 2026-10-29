@@ -13,6 +13,7 @@ from .annotation import prepare_annotation
 from .engine import engine_config, output_estimate, enforce_budget
 from .source import build_context
 from .supports import generate_supports
+from .temporal_supports import generate_temporal_supports
 
 
 def prepare_case(cfg: dict, cwd: Path, directory: Path, cache: dict | None = None) -> dict:
@@ -41,8 +42,10 @@ def prepare_case(cfg: dict, cwd: Path, directory: Path, cache: dict | None = Non
         return plan
     with TiffVolume(context.episode.image):
         pass  # Vérifie l'image et sa grille sans charger le volume.
-    prompts, selection = generate_supports(context, cfg["objects"])
-    selected = [item["object_id"] for item in prompts["objects"]]
+    temporal = cfg["protocol"]["enabled"]
+    prompts, selection = (generate_temporal_supports(context, cfg) if temporal
+                          else generate_supports(context, cfg["objects"]))
+    selected = sorted({item["object_id"] for item in prompts["objects"]})
     plan["selected_ids"], plan["object_count"] = selected, len(selected)
     plan["estimate"] = output_estimate(context.crop.shape, len(selected), engine)
     write_json(directory / "selection.json", selection)
@@ -57,7 +60,7 @@ def prepare_case(cfg: dict, cwd: Path, directory: Path, cache: dict | None = Non
     write_json(inputs / "prompts.json", prompts)
     manifest.write_text(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True), encoding="utf-8")
     # Contrat réel du runner : vérifie les points/boîtes, ancrages et masques de support.
-    load_prompts(load_episode(manifest))
+    load_prompts(load_episode(manifest), scheduled=temporal)
     (inputs / "predict.yaml").write_text(yaml.safe_dump(engine, sort_keys=False), encoding="utf-8")
     signature = {"coordinates": prompts["coordinates"], "objects": prompts["objects"]}
     plan["prompt_signature_sha256"] = sha256(json.dumps(signature, sort_keys=True).encode()).hexdigest()

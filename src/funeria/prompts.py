@@ -7,17 +7,28 @@ from .io.json_utils import read_document
 from .io.manifest import resolve_path
 
 
-def load_prompts(episode: Episode) -> list[Prompt]:
+def load_prompts(episode: Episode, *, scheduled: bool = False) -> list[Prompt]:
     data = read_document(episode.prompts_path)
-    if data.get("coordinates") != "input_tiff_pixels_xy" or data.get("schema_version") != 1:
-        raise ValueError("Prompts attendus en input_tiff_pixels_xy, schema_version=1.")
+    version = data.get("schema_version")
+    if data.get("coordinates") != "input_tiff_pixels_xy" or version not in ((1, 2) if scheduled else (1,)):
+        raise ValueError("Prompts attendus en input_tiff_pixels_xy ; schema_version=2 exige protocol.enabled.")
     result, ids = [], set()
+    pairs = set()
     for item in data.get("objects", []):
         oid = item["object_id"]
-        if type(oid) is not int or not 0 < oid <= np.iinfo(np.uint32).max or oid in ids:
+        action = item.get("action", "initialize")
+        if action not in ("initialize", "correct") or (version == 1 and action != "initialize"):
+            raise ValueError("Action de prompt invalide.")
+        if type(oid) is not int or not 0 < oid <= np.iinfo(np.uint32).max:
             raise ValueError("Identifiant d'objet invalide ou dupliqué.")
-        ids.add(oid)
-        if item.get("z") != episode.anchor_z:
+        if action == "initialize":
+            if oid in ids:
+                raise ValueError("Identifiant d'objet initialisé deux fois.")
+            ids.add(oid)
+        if type(item.get("z")) is not int or (oid, item["z"]) in pairs:
+            raise ValueError("Coupe entière requise ; un seul événement par objet/coupe.")
+        pairs.add((oid, item["z"]))
+        if not scheduled and item.get("z") != episode.anchor_z:
             raise ValueError("V0.1 : tous les objets doivent être indiqués sur anchor_z.")
         origin = item.get("origin")
         if origin not in ("manual", "simulated_from_gt", "synthetic"):
@@ -42,7 +53,9 @@ def load_prompts(episode: Episode) -> list[Prompt]:
             if not np.isin(arr, [0, 1]).all():
                 raise ValueError("Le masque de support doit être explicitement 0/1.")
             mask = arr[slice(*episode.crop.y), slice(*episode.crop.x)].astype(bool)
-        result.append(Prompt(oid, episode.crop.local_z(item["z"]), origin, pts, labels, box, mask))
+        result.append(Prompt(oid, episode.crop.local_z(item["z"]), origin, pts, labels, box, mask, action))
     if not result:
         raise ValueError("Au moins un objet doit être indiqué.")
+    if any(p.object_id not in ids for p in result):
+        raise ValueError("Correction sans initialisation déclarée.")
     return result

@@ -50,6 +50,7 @@ def prepare_annotation(context, cfg: dict, prompts: dict, cache: dict) -> dict |
                          "background": [0], "ignore": ann.get("labels", {}).get("ignore", [])}
     else:
         scan_labels(context, "declared", cache)  # Valide le vocabulaire avant de lancer SAM.
-    ann["task"], ann["object_labels"] = "prompted", mapping
+    ann["task"] = "foreground" if mode == "foreground" else "prompted"
+    ann["object_labels"] = mapping
     # exhaustive et validity sont hérités : aucune sémantique inventée à partir de counts.
     return ann

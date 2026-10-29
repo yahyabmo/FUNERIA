@@ -17,8 +17,16 @@ d'identités 3D ; la découverte exhaustive et la qualité ne sont pas garanties
 
 **Pour installer et lancer le projet pas à pas : [Guide de lancement](LANCEMENT.md).**
 
+**Environnements Napari et développement complet (toutes les bibliothèques) :
+[procédures d'installation](docs/INSTALLATION.md#parcours-actuels--napari-et-développement-complet).**
+
 ## Fonctionnalités
 
+- [Protocoles zero-shot E0–E5](docs/PROPAGATION.md) : initialisations multi-Z,
+  corrections à budget fixé, directions et cycles, baseline XY et diagnostics d'instances.
+- [Rapport visuel des résultats](docs/PROPAGATION.md#après-la-campagne--ouvrir-le-rapport-visuel) :
+  `python -m funeria.analytics runs/propagation --latest --report`, avec métriques
+  expliquées, courbes et aperçus des erreurs, sans relancer SAM.
 - Lecture de volumes TIFF, sélection d'un crop et gestion explicite des coordonnées.
 - Prétraitement des intensités et conversion des coupes en RGB8 pour les modèles.
 - Backends interchangeables : `toy` pour les tests CPU, `sam2` et `sam3_pvs`.

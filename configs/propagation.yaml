@@ -1,0 +1,79 @@
+# Démonstration synthétique E0–E5. Pour SAM2, remplacer engine_config.
+source:
+  manifest: examples/demo_propagation/manifest.yaml
+region:
+  mode: bounds
+  z_bounds: [2, 15]
+  y: [4, 60]
+  x: [6, 90]
+objects:
+  mode: gt_points
+  count: null
+  min_area: 4
+  selection: largest
+  label_policy: declared
+evaluation:
+  mode: foreground
+engine_config: configs/demo.yaml
+protocol:
+  enabled: true
+  oracle: true
+  persistent_instances: true  # Vrai pour cette démo ; à confirmer sur les données réelles.
+  initialization: per_object_max
+  direction: bidirectional
+  method: memory
+  corrections: none
+  budget: 0
+  period: 2
+  seed: 0
+  holdout_z: [5, 11]          # Coupes globales jamais utilisées pour les prompts.
+  responses: null
+  cycle_distance: 0
+  cycle_stride: 2
+  cycle_max_pairs: 2          # Plafond explicite du coût des diagnostics.
+  instance_iou: 0.1
+  small_z: 5
+  assd_max_voxels: 8000000
+output:
+  root: runs/propagation
+cases:
+  - name: E0_first_oracle
+    overrides: {protocol.initialization: first}
+  - name: E0_representative_oracle
+    overrides: {protocol.initialization: representative}
+  - name: E1_object_max
+    overrides: {}
+  - name: E2_periodic
+    overrides: {protocol.corrections: periodic, protocol.budget: 4}
+  - name: E2_random_seed0
+    overrides: {protocol.corrections: random, protocol.budget: 4}
+  - name: E2_random_seed1
+    overrides: {protocol.corrections: random, protocol.budget: 4, protocol.seed: 1}
+  - name: E2_random_seed2
+    overrides: {protocol.corrections: random, protocol.budget: 4, protocol.seed: 2}
+  - name: E3_forward
+    overrides: {protocol.direction: forward}
+  - name: E3_backward
+    overrides: {protocol.direction: backward}
+  - name: E3_bidirectional_cycle
+    overrides: {protocol.cycle_distance: 2}
+  - name: E4_copy_aligned_xy
+    overrides: {protocol.method: copy}
+  - name: E5_adaptive_area
+    overrides: {protocol.corrections: adaptive_area, protocol.budget: 4}
+  - name: E5_adaptive_cycle
+    overrides:
+      protocol.corrections: adaptive_cycle
+      protocol.budget: 4
+      protocol.cycle_distance: 2
+      protocol.cycle_stride: 1
+      protocol.cycle_max_pairs: 8
+
+hydra:
+  job:
+    chdir: false
+  run:
+    dir: runs/hydra_propagation/${now:%Y%m%d_%H%M%S_%f}
+  sweep:
+    dir: runs/hydra_propagation/${now:%Y%m%d_%H%M%S_%f}
+    subdir: ${hydra.job.num}

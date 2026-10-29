@@ -35,6 +35,10 @@ class Sam2Backend:
     def describe(self):
         return self.info.copy()
 
+    def session(self, frames):
+        from .sam2_session import Sam2Session
+        return Sam2Session(self, frames)
+
     def propagate(self, frames, prompts, anchor, reverse):
         images = TensorFrames(frames, self.predictor.image_size,
                               (0.485, 0.456, 0.406), (0.229, 0.224, 0.225), self.cache_size)

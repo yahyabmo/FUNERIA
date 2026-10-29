@@ -16,6 +16,10 @@ class ToyBackend:
         return {"name": "toy", "purpose": "pipeline_test_only_not_SAM", "threshold": self.threshold,
                 "max_distance": self.max_distance}
 
+    def session(self, frames):
+        from .toy_session import ToySession
+        return ToySession(self, frames)
+
     def propagate(self, frames: FrameSource, prompts: list[Prompt], anchor: int,
                   reverse: bool) -> Iterator[PredictionFrame]:
         positions = []

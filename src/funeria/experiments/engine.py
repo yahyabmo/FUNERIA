@@ -10,7 +10,7 @@ def engine_config(cfg: dict, cwd: Path, manifest: Path, output: Path, depth: int
     if not isinstance(engine, dict):
         raise ValueError("engine_config doit désigner un mapping YAML du moteur d'inférence.")
     engine = merge(engine, cfg["engine_overrides"])
-    allowed = {"manifest", "output_dir", "seed", "backend", "preprocessing", "prediction", "tracking"}
+    allowed = {"manifest", "output_dir", "seed", "backend", "preprocessing", "prediction", "tracking", "protocol"}
     if set(engine) - allowed:
         raise ValueError(f"Clés non prises en charge par le runner : {set(engine)-allowed}")
     if not isinstance(engine.get("backend"), dict) or not isinstance(engine.get("preprocessing"), dict):
@@ -22,6 +22,11 @@ def engine_config(cfg: dict, cwd: Path, manifest: Path, output: Path, depth: int
         if not checkpoint or not Path(engine["backend"]["checkpoint"]).is_file():
             raise FileNotFoundError("Checkpoint absent : corriger backend.checkpoint dans engine_config.")
     engine["manifest"], engine["output_dir"] = str(manifest), str(output)
+    if cfg["protocol"]["enabled"]:
+        engine["protocol"] = cfg["protocol"].copy()
+        if engine["protocol"]["responses"]:
+            engine["protocol"]["responses"] = str(absolute(engine["protocol"]["responses"], cwd))
+        engine["seed"] = cfg["protocol"]["seed"]
     engine.setdefault("prediction", {})["max_frames"] = depth
     # model_config reste un chemin de package SAM, pas un chemin absolu local.
     return engine
@@ -36,6 +41,8 @@ def output_estimate(shape: tuple, count: int | None, engine: dict) -> dict:
         per_voxel = count + 5 + (5 if pred.get("export_tiff", True) else 0)
         per_voxel += 4 * count if pred.get("save_logits", False) else 0
         size = voxels * per_voxel
+        if engine.get("protocol", {}).get("enabled"):
+            size += voxels * count * 4  # Scores sur disque, réutilisés entre pilote et replay.
     return {"voxels": voxels, "dense_output_bytes": size,
             "dense_output_gb": size / 1e9 if size is not None else None,
             "note": "Données denses NPY/TIFF hors en-têtes, logs, RAM, VRAM, caches et états du modèle."}

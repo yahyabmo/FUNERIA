@@ -40,7 +40,13 @@ Le backend reçoit RGBFrames, une liste de Prompt, l'ancrage local et la directi
 Episode, ni chemin d'annotation, ni mapping des labels GT. Les annotations ne sont ouvertes par
 l'évaluateur qu'après écriture des prédictions. Deux sessions indépendantes couvrent respectivement
 z >= anchor_z et z < anchor_z ; la coupe d'ancrage est conservée une seule fois.
-Les corrections sur d'autres coupes et la découverte de nouveaux objets sont des extensions futures.
+Le parcours optionnel `protocol.enabled` accepte les événements multi-Z du
+schéma de prompts 2 : initialisations distinctes et corrections d'IDs existants.
+Il utilise une session indépendante par direction et introduit chaque événement
+à sa coupe, sans précharger les futurs prompts. Voir les
+[protocoles E0–E5](PROPAGATION.md) pour la fusion directionnelle, le holdout fixe
+et la distinction entre non-initialisation et absence.
+La découverte autonome d'objets reste un parcours différent.
 
 ## Sortie d'un backend
 

@@ -6,6 +6,73 @@ from funeria.runner import run
 
 
 @pytest.mark.integration
+def test_real_sam2_interactive_late_object_and_correction():
+    checkpoint = os.environ.get("FUNERIA_SAM2_CHECKPOINT")
+    if not checkpoint:
+        pytest.skip("FUNERIA_SAM2_CHECKPOINT absent : session interactive non exécutée")
+    from dataclasses import replace
+    import numpy as np
+    from funeria.backends.sam2_backend import Sam2Backend
+    from funeria.contracts import Prompt
+    class Frames:
+        shape = (3, 12, 16)
+        def __len__(self): return 3
+        def __getitem__(self, index):
+            raw = np.zeros((12, 16, 3), np.uint8)
+            raw[2:7, 2:7] = 180
+            if index == 2:
+                raw[7:11, 10:15] = 240
+            return raw
+    backend = Sam2Backend(checkpoint, os.environ.get("FUNERIA_SAM2_CONFIG",
+        "configs/sam2.1/sam2.1_hiera_b+.yaml"), device=os.environ.get("FUNERIA_SAM2_DEVICE", "cuda"))
+    prompt = Prompt(7, 0, "synthetic", box=np.array([2, 2, 6, 6], np.float32))
+    try:
+        with backend.session(Frames()) as session:
+            session.add(prompt)
+            before = list(session.segment(0, 1))
+            assert all(f.object_ids == (7,) for f in before)
+            session.add(replace(prompt, object_id=23, z=2, box=np.array([10, 7, 14, 10], np.float32)))
+            session.add(replace(prompt, z=2, action="correct"))
+            after = list(session.segment(2, 2))
+            assert after[0].object_ids == (7, 23)
+            assert after[0].logits.shape == (2, 12, 16)
+            assert np.isfinite(after[0].logits).all()
+        with backend.session(Frames()) as session:
+            session.add(replace(prompt, z=2))
+            assert [f.index for f in session.segment(2, 1, reverse=True)] == [2, 1]
+            session.add(replace(prompt, action="correct"))
+            assert [f.index for f in session.segment(0, 0, reverse=True)] == [0]
+    finally:
+        backend.close()
+
+
+@pytest.mark.integration
+def test_real_sam2_temporal_runner(temporal_scene):
+    checkpoint = os.environ.get("FUNERIA_SAM2_CHECKPOINT")
+    if not checkpoint:
+        pytest.skip("FUNERIA_SAM2_CHECKPOINT absent : protocole multi-Z non exécuté")
+    import numpy as np
+    import yaml
+    root, cfg, manifest, _ = temporal_scene
+    manifest["crop"]["z"] = [1, 5]
+    (root / "manifest.yaml").write_text(yaml.safe_dump(manifest), encoding="utf-8")
+    cfg["backend"] = {"name": "sam2", "checkpoint": checkpoint,
+                      "model_config": os.environ.get("FUNERIA_SAM2_CONFIG", "configs/sam2.1/sam2.1_hiera_b+.yaml"),
+                      "device": os.environ.get("FUNERIA_SAM2_DEVICE", "cuda")}
+    cfg["protocol"].update(oracle=True, corrections="periodic", budget=1, period=1,
+                           holdout_z=[3], cycle_distance=1, cycle_stride=1, cycle_max_pairs=1)
+    destination = run(cfg)
+    assert read_document(destination / "run_status.json")["status"] == "completed"
+    assert read_document(destination / "metrics_3d.json")["primary_subset"] == "holdout"
+    summary = read_document(destination / "protocol_summary.json")
+    assert summary["requested_corrections"] == summary["applied_boxes"] == 1
+    meta = read_document(destination / "predictions/metadata.json")
+    assert meta["object_ids"] == [7, 23] and meta["shape_zyx"] == [4, 12, 15]
+    assert np.load(destination / "predictions/object_masks.npy").shape == (2, 4, 12, 15)
+    assert (destination / "cycle_consistency.csv").is_file()
+
+
+@pytest.mark.integration
 @pytest.mark.parametrize('model', ['sam2','sam3'])
 def test_real_checkpoint(model,demo):
     key='FUNERIA_SAM2_CHECKPOINT' if model=='sam2' else 'FUNERIA_SAM3_CHECKPOINT'

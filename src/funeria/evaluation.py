@@ -37,7 +37,8 @@ def evaluate_saved(episode: Episode, predictions: Path, output: Path) -> dict:
         raise ValueError("Correspondances GT non disjointes ou hors des labels foreground.")
     if any(not mapping[i] for i in ids if i in mapping):
         raise ValueError("Correspondance GT vide.")
-    subsets = ("all", "query", "support")
+    holdout = meta.get("holdout_z", [])
+    subsets = ("all", "query", "support", "holdout") if holdout else ("all", "query", "support")
     names = ["union"] + [f"object_{i}" for i in ids if i in mapping]
     totals = {s: {name: Counts() for name in names} for s in subsets}
     empty_counts = {s: {name: 0 for name in names} for s in subsets}
@@ -53,7 +54,7 @@ def evaluate_saved(episode: Episode, predictions: Path, output: Path) -> dict:
             if gt.shape != episode.image.shape_zyx or (valid_reader and valid_reader.shape != gt.shape):
                 raise ValueError("L'image, l'annotation et la validité doivent partager toute leur grille.")
             handle = stack.enter_context((output / "metrics_slices.csv").open("w", newline="", encoding="utf-8"))
-            fields = ["z", "subset", "target", *Counts().scores().keys()]
+            fields = ["z", "subset", "target", *(["holdout"] if holdout else []), *Counts().scores().keys()]
             writer = csv.DictWriter(handle, fieldnames=fields)
             writer.writeheader()
             for local_z in range(episode.crop.shape[0]):
@@ -69,11 +70,13 @@ def evaluate_saved(episode: Episode, predictions: Path, output: Path) -> dict:
                 subset = "support" if z in meta["support_z"] else "query"
                 for name, (p, t) in targets.items():
                     counts = confusion(p, t, valid)
-                    for scope in ("all", subset):
+                    scopes = ["all", subset] + (["holdout"] if z in holdout else [])
+                    for scope in scopes:
                         totals[scope][name] += counts
                         empty_counts[scope][name] += int(counts.scores()["both_empty"] is True)
-                    writer.writerow({"z": z, "subset": subset, "target": name, **counts.scores()})
-        result = {"status": "evaluated", "task": task, "primary_subset": "query",
+                    writer.writerow({"z": z, "subset": subset, "target": name,
+                                     **({"holdout": z in holdout} if holdout else {}), **counts.scores()})
+        result = {"status": "evaluated", "task": task, "primary_subset": "holdout" if holdout else "query",
                   "unit": "voxel", "source_volume_id": episode.volume_id,
                   "subsets": {s: {n: {**v.scores(), "both_empty_slices": empty_counts[s][n]}
                                    for n, v in group.items()} for s, group in totals.items()}}

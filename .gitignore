@@ -19,3 +19,4 @@ examples/demo_*/
 # Inventaires et rapports generes sur les donnees locales.
 /inventory*.json
 /metadata/
+__init__.py

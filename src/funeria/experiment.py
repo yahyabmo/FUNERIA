@@ -1,6 +1,7 @@
 """Lanceur commun : une configuration, un run ou une campagne de variantes."""
 from __future__ import annotations
 import argparse
+import shlex
 from pathlib import Path
 from .experiments.config import load_config
 from .experiments.variants import expand
@@ -29,6 +30,8 @@ def main() -> None:
             config["action"] = "plan" if args.plan else "prepare"
     directory = run_campaign(variants, Path.cwd().resolve())
     print(f"\nRésultats et tableau de synthèse : {directory}", flush=True)
+    print("Rapport visuel : python -m funeria.analytics "
+          f"{shlex.quote(str(directory))} --report", flush=True)
     if read_document(directory / "campaign_status.json")["status"] == "completed_with_errors":
         raise SystemExit(1)
 

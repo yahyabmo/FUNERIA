@@ -6,6 +6,9 @@
 > Le pipeline SAM2 est désormais implémenté ; son état actuel et les tests
 > CPU/GPU du 22 octobre sont décrits dans [le bilan de migration V2](docs/MIGRATION_V2.md).
 
+Pour préparer la machine, voir les procédures actuelles de création de
+[l'environnement Napari et de l'environnement de développement complet](docs/INSTALLATION.md#parcours-actuels--napari-et-développement-complet).
+
 Objectif : repartir sur une base propre pour segmenter les **objets individuels
 en 3D** dans une urne, mesurer SAM2 sans adaptation, puis évaluer l'intérêt de
 LoRA et, éventuellement, de SANSA. Le détail de la V1 est conservé dans

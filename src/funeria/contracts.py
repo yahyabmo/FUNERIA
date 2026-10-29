@@ -40,6 +40,7 @@ class Prompt:
     labels: np.ndarray | None = None
     box: np.ndarray | None = None
     mask: np.ndarray | None = None    # Seulement le masque 2D autorisé comme support.
+    action: str = "initialize"
 
 
 @dataclass(frozen=True)

@@ -4,6 +4,7 @@ from copy import deepcopy
 from pathlib import Path
 import math
 import yaml
+from ..propagation.config import DEFAULTS as PROTOCOL_DEFAULTS, normalize_protocol
 
 DEFAULTS = {
     "source": {"manifest": None, "mask": None, "mask_axes": None, "mask_series": None},
@@ -13,6 +14,7 @@ DEFAULTS = {
                 "selection": "spatial", "ids": None, "seed": 0, "require_count": False,
                 "label_policy": "positive"},
     "evaluation": {"mode": "inherit"},
+    "protocol": PROTOCOL_DEFAULTS,
     "engine_config": "configs/sam2.yaml", "engine_overrides": {},
     "limits": {"max_frames": None, "max_output_gb": 20.0},
     "output": {"root": "runs/experiments", "name": None},
@@ -55,7 +57,7 @@ def normalize(data: dict) -> dict:
         "objects.mode": ("gt_points", "gt_boxes", "existing"),
         "objects.selection": ("spatial", "largest", "random", "ids"),
         "objects.label_policy": ("positive", "declared"),
-        "evaluation.mode": ("inherit", "none", "prompted"),
+        "evaluation.mode": ("inherit", "none", "prompted", "foreground"),
     }.items():
         node = cfg
         for key in path.split("."):
@@ -80,6 +82,7 @@ def normalize(data: dict) -> dict:
             raise ValueError(f"{name} doit être un chemin non vide.")
     if not isinstance(cfg["cases"], list):
         raise ValueError("cases doit être une liste.")
+    cfg["protocol"] = normalize_protocol(cfg["protocol"])
     return cfg
 
 

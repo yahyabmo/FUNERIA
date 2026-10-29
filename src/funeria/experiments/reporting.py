@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 from pathlib import Path
 from ..io.json_utils import read_document, write_json
+from .temporal_reporting import temporal_columns, write_aggregates
 
 
 def summary_row(directory: Path, name: str, status: str, error: str | None = None) -> dict:
@@ -17,10 +18,12 @@ def summary_row(directory: Path, name: str, status: str, error: str | None = Non
             "prompt_signature": plan.get("prompt_signature_sha256"),
             "estimated_output_gb": plan.get("estimate", {}).get("dense_output_gb"),
             "evaluation_status": metrics.get("status"),
-            "query_dice": scores.get("dice"), "query_iou": scores.get("iou"), "error": error}
+            "query_dice": scores.get("dice"), "query_iou": scores.get("iou"), "error": error,
+            **temporal_columns(directory / "run")}
 
 
 def write_summary(directory: Path, rows: list[dict]) -> None:
+    write_aggregates(directory, rows)
     write_json(directory / "summary.json", {"runs": rows,
         "note": "Scores non agrégés. Comparer seulement des protocoles/cibles/régions compatibles."})
     with (directory / "summary.csv").open("w", newline="", encoding="utf-8") as handle:

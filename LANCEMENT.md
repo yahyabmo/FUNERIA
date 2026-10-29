@@ -11,6 +11,12 @@ Les exemples multilignes utilisent la syntaxe Bash, adaptée à Linux et WSL.
 
 ## 1. Préparer l'environnement Python
 
+Pour créer **l'environnement Napari séparé** ou **l'environnement de développement
+complet avec tous les extras**, suivre les
+[procédures détaillées d'installation](docs/INSTALLATION.md#parcours-actuels--napari-et-développement-complet)
+(prérequis système, Qt, choix PyTorch, SAM2 et contrôles).
+Le parcours ci-dessous est volontairement plus léger.
+
 Le cœur du projet demande Python **3.10 ou supérieur**.
 Pour SAM3, prévoir Python **3.12 ou supérieur** et vérifier les exigences du dépôt officiel.
 
@@ -290,6 +296,9 @@ le parcours vidéo guidé ci-dessous (`funeria.experiment` / `funeria.predict`).
 Les configurations des deux modes ne sont pas interchangeables.
 
 ### Comparer les résultats avec le script Napari
+
+La [procédure Napari complète](docs/INSTALLATION.md#2-environnement-napari-indépendant)
+précise le choix de Python, les bibliothèques Qt système et les tests d'ouverture.
 
 Pour isoler les dépendances graphiques de celles de SAM, utiliser votre
 environnement Napari existant ou en créer un distinct :

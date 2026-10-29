@@ -58,7 +58,7 @@ def build_context(cfg: dict, cwd: Path) -> Context:
         mask = volume_spec(ann, cwd)
     if cfg["objects"]["mode"] != "existing" and mask is None:
         raise ValueError("Prompts GT : fournir source.mask ou une annotation dans le manifeste source.")
-    if cfg["evaluation"]["mode"] == "prompted" and ann is None:
+    if cfg["evaluation"]["mode"] in ("prompted", "foreground") and ann is None:
         raise ValueError("Évaluation demandée sans annotation. Déclarer son exhaustivité/validité d'abord.")
     document["annotation"] = ann
     return Context(episode, document, crop, anchor, mask, ann)

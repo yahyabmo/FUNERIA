@@ -50,10 +50,25 @@ def analyze(run_dir: Path, output: Path, plot: bool = False):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("run", type=Path)
-    p.add_argument("--output", type=Path, required=True)
+    p.add_argument("--output", type=Path, help="Dossier neuf ; automatique en mode --report.")
     p.add_argument("--plot", action="store_true")
+    p.add_argument("--report", action="store_true", help="Rapport HTML d'une run ou campagne, sans relancer SAM.")
+    p.add_argument("--latest", action="store_true", help="Dernière run/campagne du dossier indiqué (--report).")
+    p.add_argument("--slices", type=int, default=3, help="Nombre d'aperçus par run, de 1 à 12 (--report).")
+    p.add_argument("--metrics-only", action="store_true", help="Rapport sans ouvrir les TIFF ni les masques.")
     a = p.parse_args()
-    analyze(a.run, a.output, a.plot)
+    if a.report:
+        if a.plot:
+            p.error("--report inclut déjà les graphiques ; ne pas ajouter --plot.")
+        from .reports.build import build_report
+        report = build_report(a.run, a.output, latest=a.latest, slices=a.slices, metrics_only=a.metrics_only)
+        print(f"Rapport : {report}\nOuvrir dans le navigateur : {report.as_uri()}", flush=True)
+    else:
+        if a.latest or a.metrics_only or a.slices != 3:
+            p.error("--latest, --metrics-only et --slices nécessitent --report.")
+        if a.output is None:
+            p.error("--output est requis pour l'analyse CSV historique (ou utiliser --report).")
+        analyze(a.run, a.output, a.plot)
 
 
 if __name__ == "__main__":

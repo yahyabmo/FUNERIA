@@ -15,6 +15,7 @@ from .io.predictions import PredictionStore
 from .io.tiff import TiffVolume
 from .preprocessing import RGBFrames, fit_window
 from .prompts import load_prompts
+from .propagation.config import normalize_protocol
 from .tracking.mlflow_logger import ExperimentLogger
 from .tracking.provenance import file_identity, software_provenance
 from .tracking.resources import ResourceMonitor
@@ -23,7 +24,7 @@ from .tracking.resources import ResourceMonitor
 def run(config: dict) -> Path:
     """Un run = un épisode, un modèle, deux états de propagation indépendants."""
     cfg = dict(config)
-    allowed = {"manifest", "output_dir", "seed", "backend", "preprocessing", "prediction", "tracking"}
+    allowed = {"manifest", "output_dir", "seed", "backend", "preprocessing", "prediction", "tracking", "protocol"}
     if set(cfg) - allowed:
         raise ValueError(f"Clés de configuration inconnues : {set(cfg)-allowed}")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S_%fZ")
@@ -40,6 +41,10 @@ def run(config: dict) -> Path:
     monitor = ResourceMonitor()
     try:
         seed = cfg.get("seed", 0)
+        protocol = normalize_protocol(cfg.get("protocol"))
+        if protocol["enabled"]:
+            cfg["protocol"] = protocol
+            seed = cfg["seed"] = protocol["seed"]
         random.seed(seed)
         np.random.seed(seed)
         if cfg["backend"]["name"] != "toy":
@@ -50,7 +55,7 @@ def run(config: dict) -> Path:
                 (out / "config_resolved.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
                 start = time.perf_counter()
                 episode = load_episode(cfg["manifest"])
-                prompts = load_prompts(episode)
+                prompts = load_prompts(episode, scheduled=protocol["enabled"])
                 pred_cfg = cfg.get("prediction", {})
                 if episode.crop.shape[0] > pred_cfg.get("max_frames", 128):
                     raise ValueError("Épisode trop long pour la limite max_frames configurée.")
@@ -76,27 +81,39 @@ def run(config: dict) -> Path:
                     write_json(out / "provenance.json", {**software_provenance(), "files": identities})
                     start = time.perf_counter()
                     with PredictionStore(out / "predictions", frames.shape,
-                                         tuple(p.object_id for p in prompts),
-                                         pred_cfg.get("logit_threshold", 0.0), pred_cfg.get("save_logits", False)) as store:
-                        for reverse in ([False, True] if anchor > 0 else [False]):
-                            stream = backend.propagate(frames, prompts, anchor, reverse)
-                            try:
-                                for frame in stream:
-                                    if reverse and frame.index == anchor:
-                                        continue  # La coupe de support vient de la passe avant.
-                                    store.write(frame)
-                            finally:
-                                stream.close()
+                                         tuple(sorted({p.object_id for p in prompts})),
+                                         pred_cfg.get("logit_threshold", 0.0), pred_cfg.get("save_logits", False),
+                                         extra_bytes=int(np.prod(frames.shape)) *
+                                         (4 * len({p.object_id for p in prompts}) +
+                                          (5 if pred_cfg.get("export_tiff", True) else 0))
+                                         if protocol["enabled"] else 0) as store:
+                        protocol_meta = {}
+                        if protocol["enabled"]:
+                            from .propagation.execution import run_protocol
+                            protocol_meta = run_protocol(backend, frames, prompts, episode, cfg, store, out)
+                        else:
+                            for reverse in ([False, True] if anchor > 0 else [False]):
+                                stream = backend.propagate(frames, prompts, anchor, reverse)
+                                try:
+                                    for frame in stream:
+                                        if reverse and frame.index == anchor:
+                                            continue  # La coupe de support vient de la passe avant.
+                                        store.write(frame)
+                                finally:
+                                    stream.close()
                         store.finish({**episode.crop.metadata(), "episode_id": episode.episode_id,
                                       "specimen_id": episode.specimen_id, "volume_id": episode.volume_id,
                                       "source_shape_zyx": episode.image.shape_zyx, "source_axes": episode.image.axes,
                                       "support_z": [episode.anchor_z], "spacing_zyx": episode.spacing_zyx,
-                                      "unit": episode.unit, "backend": description})
+                                      "unit": episode.unit, "backend": description, **protocol_meta})
                     phases["propagation_and_storage_s"] = time.perf_counter()-start
                 backend.close()
                 backend = None
                 start = time.perf_counter()
                 metrics = evaluate_saved(episode, out / "predictions", out)
+                if protocol["enabled"]:
+                    from .propagation.instance_metrics import evaluate_instances
+                    evaluate_instances(episode, out / "predictions", out, protocol)
                 phases["evaluation_s"] = time.perf_counter()-start
                 start = time.perf_counter()
                 if pred_cfg.get("export_tiff", True):

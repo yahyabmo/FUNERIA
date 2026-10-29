@@ -24,10 +24,21 @@ class ExperimentLogger:
             return
         self.mlflow.log_params({k: v for k, v in backend.items() if isinstance(v, (str, int, float, bool))})
         if metrics.get("status") == "evaluated":
-            for name, values in metrics["subsets"]["query"].items():
+            primary = metrics.get("primary_subset", "query")
+            for name, values in metrics["subsets"][primary].items():
                 for key in ("dice", "iou", "precision", "recall"):
                     if values[key] is not None:
-                        self.mlflow.log_metric(f"query/{name}/{key}", float(values[key]))
+                        self.mlflow.log_metric(f"{primary}/{name}/{key}", float(values[key]))
+        protocol_file = output / "protocol_summary.json"
+        if protocol_file.is_file():
+            from ..io.json_utils import read_document
+            from ..experiments.temporal_reporting import temporal_columns
+            protocol = read_document(protocol_file)["protocol"]
+            self.mlflow.log_params({f"protocol/{k}": v for k, v in protocol.items()
+                                    if isinstance(v, (str, int, float, bool))})
+            for key, value in temporal_columns(output).items():
+                if type(value) in (int, float):
+                    self.mlflow.log_metric(f"protocol/{key}", value)
         for path in output.iterdir():
             if path.is_file() and path.suffix in (".json", ".yaml", ".csv"):
                 self.mlflow.log_artifact(str(path))
