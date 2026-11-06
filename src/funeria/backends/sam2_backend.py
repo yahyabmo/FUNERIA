@@ -1,9 +1,11 @@
 """Adaptateur SAM2.1 vidéo. Modèle officiel, chargement TIFF local."""
 from __future__ import annotations
+from contextlib import contextmanager
 from pathlib import Path
 import warnings
 import numpy as np
 from ..contracts import PredictionFrame
+from .sam2_features import Sam2FeatureBank
 from .sam2_state import clear_state, init_from_frames
 from .tensor_frames import TensorFrames
 from .torch_context import inference_context
@@ -13,19 +15,28 @@ class Sam2Backend:
     def __init__(self, checkpoint: str, model_config: str, device: str = "cuda",
                  precision: str = "float32", offload_state: bool = True,
                  cache_size: int = 2, apply_postprocessing: bool = False, *,
-                 prefetch_features: bool = False, predictor=None):
+                 prefetch_features: bool = False, shared_feature_cache_mb: int = 0, predictor=None):
         if type(prefetch_features) is not bool:
             raise ValueError("prefetch_features doit etre booleen.")
+        if type(shared_feature_cache_mb) is not int or shared_feature_cache_mb < 0:
+            raise ValueError("shared_feature_cache_mb doit etre un entier >= 0 (Mio).")
         self.device, self.precision = device, precision
         self.offload_state, self.cache_size = offload_state, cache_size
         self.prefetch_features = prefetch_features and device.startswith("cuda")
+        self.shared_feature_cache_mb = shared_feature_cache_mb if device.startswith("cuda") else 0
+        self._feature_bank = None
+        self._feature_stats = dict(scopes=0, hits=0, encodes=0, peak_bytes=0)
         self._feature_stream = None
+        if shared_feature_cache_mb and not self.shared_feature_cache_mb:
+            warnings.warn("shared_feature_cache_mb est inactif sur CPU ; calcul SAM2 habituel.",
+                          RuntimeWarning, stacklevel=2)
         if prefetch_features and not self.prefetch_features:
             warnings.warn("prefetch_features est inactif sur CPU ; calcul SAM2 habituel.",
                           RuntimeWarning, stacklevel=2)
         self.info = {"name": "sam2", "checkpoint": checkpoint, "model_config": model_config,
                      "device": device, "precision": precision, "offload_state": offload_state,
                      "cache_size": cache_size, "prefetch_features": self.prefetch_features,
+                     "shared_feature_cache_mb": self.shared_feature_cache_mb,
                      "apply_postprocessing": apply_postprocessing,
                      "input_transform": "RGB8_PIL_bicubic_ImageNet_mean_std"}
         if predictor is None:
@@ -43,14 +54,38 @@ class Sam2Backend:
         self.info["image_size"] = int(predictor.image_size)
 
     def describe(self):
-        return self.info.copy()
+        return {**self.info, "shared_feature_cache": self._feature_stats.copy()}
+
+    @contextmanager
+    def reuse_features(self):
+        """Share only image features of identical, immutable FrameSource instances."""
+        if self._feature_bank is not None:
+            raise RuntimeError("Une portee de cache SAM2 est deja active.")
+        if not self.shared_feature_cache_mb:
+            yield
+            return
+        bank = Sam2FeatureBank(self.shared_feature_cache_mb * 1024 ** 2)
+        self._feature_bank = bank
+        try:
+            yield
+        finally:
+            self._feature_stats["scopes"] += 1
+            for key in ("hits", "encodes"):
+                self._feature_stats[key] += getattr(bank, key)
+            self._feature_stats["peak_bytes"] = max(self._feature_stats["peak_bytes"], bank.bytes)
+            try:
+                if self._feature_stream is not None:
+                    self._feature_stream.synchronize()
+            finally:
+                bank.clear()
+                self._feature_bank = None
 
     def session(self, frames):
         from .sam2_session import Sam2Session
         return Sam2Session(self, frames)
 
     def feature_stream(self):
-        if self.prefetch_features and self._feature_stream is None:
+        if (self.prefetch_features or self._feature_bank is not None) and self._feature_stream is None:
             import torch
             self._feature_stream = torch.cuda.Stream(device=self.predictor.device)
         return self._feature_stream
@@ -64,7 +99,8 @@ class Sam2Backend:
                 height, width = frames.shape[1:]
                 state = init_from_frames(self.predictor, images, height, width, self.offload_state,
                                          prefetch_features=self.prefetch_features, reverse=reverse,
-                                         feature_stream=self.feature_stream())
+                                         feature_stream=self.feature_stream(),
+                                         shared_features=self._feature_bank)
                 for p in prompts:
                     kwargs = dict(inference_state=state, frame_idx=p.z, obj_id=p.object_id)
                     if p.mask is not None:
@@ -90,5 +126,8 @@ class Sam2Backend:
             if self._feature_stream is not None:
                 self._feature_stream.synchronize()
         finally:
+            if self._feature_bank is not None:
+                self._feature_bank.clear()
+                self._feature_bank = None
             self._feature_stream = None
             self.predictor = None

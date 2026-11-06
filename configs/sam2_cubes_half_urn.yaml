@@ -24,6 +24,7 @@ backend:
   offload_state: true
   cache_size: 2
   prefetch_features: true
+  shared_feature_cache_mb: 4096
   apply_postprocessing: false
 discovery:
   grid_stride: 8

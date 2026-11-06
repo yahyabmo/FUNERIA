@@ -63,6 +63,8 @@ def run(config: dict) -> Path:
                     explorer.process(reader, cube, index)
                     print(f"[{index + 1}/{len(cubes)}] cube={cube.z},{cube.y},{cube.x} "
                           f"objets={len(memory.objects)} candidats={explorer.attempts}", flush=True)
+                description = backend.describe()
+                write_json(out / "backend.json", description)
                 memory.finish({"volume_id": episode.volume_id,
                                "source_shape_zyx": episode.image.shape_zyx,
                                "source_axes": episode.image.axes,

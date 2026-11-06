@@ -21,9 +21,10 @@ class CubeExplorer:
         self.window, self.options = window, options
         self.threshold = foreground_threshold
         self.attempts = 0
+        self._frames: dict[str, CubeFrames] = {}
 
     def _track(self, raw: np.ndarray, axis: str, anchor: int, mask: np.ndarray) -> np.ndarray:
-        frames = CubeFrames(raw, axis, self.window)
+        frames = self._frames[axis] if self._frames else CubeFrames(raw, axis, self.window)
         result = np.zeros(raw.shape, dtype=bool)
         planes = oriented(result, axis)
         seen = np.zeros(len(frames), dtype=bool)
@@ -95,6 +96,14 @@ class CubeExplorer:
             raw[index] = reader.plane(z, cube)
         if not np.isfinite(raw).all():
             raise ValueError("Intensités NaN/Inf dans le cube.")
+        with self.backend.reuse_features():
+            self._frames = {axis: CubeFrames(raw, axis, self.window) for axis in self.options.axes}
+            try:
+                self._process(raw, cube, cube_index)
+            finally:
+                self._frames.clear()
+
+    def _process(self, raw: np.ndarray, cube: Crop, cube_index: int) -> None:
         self.attempts = 0
         initial_only = cube_index < initialization_count(self.memory.region, self.options)
         phase = "initialization" if initial_only else "exploration"
@@ -111,7 +120,7 @@ class CubeExplorer:
                                 {"kind": "memory", "axis": axis, "anchor_local": anchor, "phase": phase},
                                 preferred_id=oid)
         for axis in (("z",) if initial_only else self.options.axes):
-            frames = CubeFrames(raw, axis, self.window)
+            frames = self._frames[axis]
             # Un masque hérité peut être partiel : redécouvrir aussi sur ses ancrages.
             anchors = ({0} if initial_only else
                        set(anchor_indices(len(frames), self.options.anchor_stride)) | known_anchors[axis])

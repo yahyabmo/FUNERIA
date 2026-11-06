@@ -192,6 +192,45 @@ propagation et le stockage, avec masques et métriques identiques ; ce gain de
 7 % n'est pas garanti sur d'autres tâches. Désactiver par
 `--set engine_overrides.backend.prefetch_features=false`.
 
+Les profils de **cubes** activent aussi `backend.shared_feature_cache_mb=4096`
+(Mio, soit 4 Gio). Dans chaque cube, les encodages vidéo sont réutilisés entre
+candidats et sens de propagation, avec des sources distinctes par axe. Les
+états de suivi, l'ordre des candidats, les prompts et les filtres restent inchangés.
+Le cache est libéré en fin de cube, y compris sur erreur. Il ne partage ni la
+mémoire temporelle entre objets ni les encodages image de la découverte : son
+prétraitement diffère de celui de la vidéo.
+
+Ce plafond porte sur les tenseurs conservés, **pas sur toute la VRAM** : modèle,
+états de suivi, calculs temporaires et préchargement s'ajoutent. Une fois rempli,
+le cache conserve ses entrées et recalcule les autres images sans supprimer de
+candidats. Il est inactif sur CPU et hors d'une portée de réutilisation de cubes.
+Les positions ne sont mutualisées qu'après comparaison exacte des tenseurs.
+Le fichier `run/backend.json` archive les hits, encodages et octets retenus.
+Pour revenir au comportement précédent ou réduire le budget :
+
+```bash
+--set engine_overrides.backend.shared_feature_cache_mb=0
+```
+
+Mesures RTX 3060 / SAM2.1 Base+ FP32, préchargement activé dans les deux cas :
+
+| Contrôle sur le TIFF de l'urne | Sans cache partagé | Avec cache partagé |
+|---|---:|---:|
+| Trois candidats, cube 128³, deux répétitions par mode | 143,57 s | 108,61 s (**−24 %**) |
+| Exploration complète Z=[244,256[, XY=[256,384[², deux sous-volumes 8×128×128 | 29,84 s | 15,07 s (**−49 %**) |
+
+Le premier contrôle réutilise trois masques automatiques fixes aux Z locaux
+0, 64 et 96 : 390 appels d'encodage deviennent 128, avec égalité exacte des
+386 sorties de logits. Il chronomètre la propagation, pas le chargement du
+modèle ni la découverte des supports. Le second inclut découverte et exports :
+6 IDs, 10 observations ; instances, union, couverture, registre et décisions
+strictement identiques. Aucun de ces contrôles ne lit les annotations.
+Ils ne remplacent pas une mesure complète de l'ancienne run de 37 minutes.
+Sur le contrôle 128³, le pic CUDA alloué passe d'environ 1,03 à 4,38 Gio
+(jusqu'à 6,68 Gio réservés par PyTorch). Le gain dépend du nombre de candidats
+qui réutilisent les images ; un seul candidat ou un cache trop petit peut peu
+bénéficier du partage. Aucun gain de qualité de segmentation n'est attendu.
+
 La gestion des statuts, ressources, provenance et nettoyage des trois moteurs
 de découverte est mutualisée ; leurs calculs restent distincts.
 La GUI de sélection visuelle des zones reste une étape séparée.

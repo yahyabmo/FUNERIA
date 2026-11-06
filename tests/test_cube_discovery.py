@@ -1,5 +1,5 @@
 """Doubles synthétiques : ces tests ne mesurent pas la qualité du réseau SAM2."""
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager, nullcontext
 from pathlib import Path
 import numpy as np
 import pytest
@@ -26,6 +26,9 @@ class SyntheticBackend:
 
     def describe(self):
         return {"name": "synthetic_test_not_sam"}
+
+    def reuse_features(self):
+        return nullcontext()
 
     def proposals(self, rgb, raw):
         for value in np.unique(raw):
@@ -144,6 +147,50 @@ def test_selected_axes_keep_the_source_grid(cube_case, axes):
     out = cube_discovery.run(config)
     np.testing.assert_array_equal(np.load(out / "predictions/union.npy"),
                                   raw[1:9, 2:12, 3:19] > 0)
+
+
+def test_cube_reuse_scopes_keep_stable_sources_and_close_after_failure(cube_case, monkeypatch):
+    config, _ = cube_case
+    scopes = []
+    propagate = SyntheticBackend.propagate
+
+    @contextmanager
+    def scope(self):
+        sources = {}
+        scopes.append(sources)
+        self.active_sources = sources
+        try:
+            yield
+        finally:
+            self.active_sources = None
+
+    def track(self, frames, *args):
+        sources = self.active_sources
+        if frames.shape in sources:
+            assert sources[frames.shape] is frames
+        else:
+            assert all(frames is not previous
+                       for prior in scopes[:-1] for previous in prior.values())
+            sources[frames.shape] = frames
+        yield from propagate(self, frames, *args)
+
+    monkeypatch.setattr(SyntheticBackend, "reuse_features", scope)
+    monkeypatch.setattr(SyntheticBackend, "propagate", track)
+    cube_discovery.run(config)
+    assert len(scopes) == 8 and any(len(sources) == 3 for sources in scopes)
+    assert SyntheticBackend.instances[-1].active_sources is None
+    config["output_dir"] += "_failed_scope"
+
+    def fail(self, frames, *args):
+        assert self.active_sources is not None
+        raise RuntimeError("tracking failure")
+        yield
+
+    monkeypatch.setattr(SyntheticBackend, "propagate", fail)
+    with pytest.raises(RuntimeError, match="tracking failure"):
+        cube_discovery.run(config)
+    assert SyntheticBackend.instances[-1].active_sources is None
+    assert SyntheticBackend.instances[-1].closed
 
 
 def test_empty_discovery_is_reported_without_inventing_objects(cube_case, monkeypatch, capsys):

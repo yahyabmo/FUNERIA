@@ -1,5 +1,6 @@
 """Un seul modèle SAM2, partagé entre découverte image et propagation vidéo."""
 from __future__ import annotations
+from contextlib import AbstractContextManager
 from typing import Generator, Protocol
 import numpy as np
 from ..backends.sam2_automatic import Sam2AutomaticBackend
@@ -8,6 +9,7 @@ from ..contracts import FrameSource, PredictionFrame, Prompt
 
 
 class CubeBackend(Protocol):
+    def reuse_features(self) -> AbstractContextManager: ...
     def proposals(self, rgb: np.ndarray, raw: np.ndarray
                   ) -> Generator[tuple[np.ndarray, float], None, None]: ...
     def propagate(self, frames: FrameSource, prompts: list[Prompt], anchor: int,
@@ -33,6 +35,9 @@ class CubeSam2:
     def proposals(self, rgb: np.ndarray, raw: np.ndarray
                   ) -> Generator[tuple[np.ndarray, float], None, None]:
         yield from self.discovery.proposals(rgb, raw)
+
+    def reuse_features(self) -> AbstractContextManager:
+        return self.video.reuse_features()
 
     def propagate(self, frames: FrameSource, prompts: list[Prompt], anchor: int,
                   reverse: bool) -> Generator[PredictionFrame, None, None]:
