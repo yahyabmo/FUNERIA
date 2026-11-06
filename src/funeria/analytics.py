@@ -56,16 +56,18 @@ def main():
     p.add_argument("--latest", action="store_true", help="Dernière run/campagne du dossier indiqué (--report).")
     p.add_argument("--slices", type=int, default=3, help="Nombre d'aperçus par run, de 1 à 12 (--report).")
     p.add_argument("--metrics-only", action="store_true", help="Rapport sans ouvrir les TIFF ni les masques.")
+    p.add_argument("--interactive", action="store_true", help="Ajouter toutes les coupes et un filtre par ID aux rapports guides.")
     a = p.parse_args()
     if a.report:
         if a.plot:
             p.error("--report inclut déjà les graphiques ; ne pas ajouter --plot.")
         from .reports.build import build_report
-        report = build_report(a.run, a.output, latest=a.latest, slices=a.slices, metrics_only=a.metrics_only)
+        report = build_report(a.run, a.output, latest=a.latest, slices=a.slices,
+                              metrics_only=a.metrics_only, interactive=a.interactive)
         print(f"Rapport : {report}\nOuvrir dans le navigateur : {report.as_uri()}", flush=True)
     else:
-        if a.latest or a.metrics_only or a.slices != 3:
-            p.error("--latest, --metrics-only et --slices nécessitent --report.")
+        if a.latest or a.metrics_only or a.interactive or a.slices != 3:
+            p.error("--latest, --metrics-only, --interactive et --slices nécessitent --report.")
         if a.output is None:
             p.error("--output est requis pour l'analyse CSV historique (ou utiliser --report).")
         analyze(a.run, a.output, a.plot)

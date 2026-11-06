@@ -1,0 +1,7 @@
+# Fragment partage, pas une experience a lancer directement.
+output:
+  root: runs/experiments
+report:
+  enabled: true
+  interactive: false
+  slices: 6

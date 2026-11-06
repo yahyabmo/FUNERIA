@@ -1,4 +1,5 @@
 from contextlib import nullcontext
+from html import unescape
 from pathlib import Path
 import numpy as np
 import pytest
@@ -228,6 +229,21 @@ def test_automatic_runner_no_prompts_annotations_and_crop(auto_case):
     assert len((out / "discovery_slices.csv").read_text().splitlines()) == 4
     with pytest.raises(FileExistsError):
         automatic.run(auto_case)
+
+
+def test_unified_automatic_preserves_union_and_reports_without_reading_gt(auto_case, unified_campaign):
+    pytest.importorskip("matplotlib")
+    original = automatic.run(auto_case)
+    campaign = unified_campaign("automatic", auto_case, automatic.run)
+    current = campaign / "000_case_000/run"
+    np.testing.assert_array_equal(np.load(original / "predictions/union.npy"),
+                                  np.load(current / "predictions/union.npy"))
+    assert read_document(original / "predictions/metadata.json") == read_document(
+        current / "predictions/metadata.json")
+    detail = campaign / "report/run_000/index.html"
+    assert "aucun suivi d'identites 3D" in unescape(detail.read_text())
+    assert len(list(detail.parent.glob("slice_z*.png"))) == 2
+    assert not (detail.parent / "viewer.html").exists()
 
 
 def test_failure_not_marked_complete(auto_case, monkeypatch):

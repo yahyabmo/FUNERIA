@@ -1,277 +1,169 @@
-# FUNERIA — un lanceur pour les expériences
+# Lancer une expérience
 
-Pour les initialisations multi-Z, corrections à budget fixé, propagation
-directionnelle, cycles et diagnostics d'instances, voir les
-[protocoles zero-shot E0–E5](PROPAGATION.md) et leur
-[configuration commune](../configs/propagation.yaml).
+## Point d'entrée commun
 
-Cette extension remplace le workflow fondé sur des préparateurs spécifiques à chaque exemple.
-Elle s'ajoute au paquet V2 livré précédemment. Elle ne remplace ni les backends SAM,
-ni le lecteur TIFF, ni le runner, ni vos configurations de modèles, ni le manifeste source.
-
-## Installation unique
-
-Décompresser le contenu de l'archive **à la racine de Funeria_V2**, avec fusion des dossiers.
-L'archive est une extension, pas un projet autonome. `src/funeria/runner.py` doit déjà exister.
-Tous les chemins de l'archive sont nouveaux par rapport à la livraison initiale.
-Ne pas remplacer votre dépôt par ce dossier. Conserver votre `.venv`, `external/`, checkpoints et données.
-
-Depuis la racine, utiliser votre environnement fonctionnel. L'entrée principale n'a pas de nouvelle
-bibliothèque obligatoire : elle utilise celles du cœur V2 (NumPy, PyYAML, SciPy, tifffile…).
+Depuis la racine du dépôt, avec l'environnement déjà installé :
 
 ```bash
-source .venv/bin/activate
-python -m src.funeria.experiment --help
+.venv/bin/python -m src.funeria.experiment --list          # Voir les expériences
+.venv/bin/python -m src.funeria.experiment guided_masks --plan  # Vérifier sans calcul
+.venv/bin/python -m src.funeria.experiment guided_masks    # Calcul + rapport HTML
 ```
 
-`python -m funeria.experiment` est équivalent lorsque le paquet a été installé en editable.
-Les imports internes sont relatifs ; l'inférence enfant utilise le même espace de noms et le même Python.
+Remplacer `guided_masks` par le nom voulu :
 
-## Configuration : à renseigner une fois
-
-Le fichier `configs/experiment.yaml` contient les valeurs communes. Vérifier au début :
-
-```yaml
-source:
-  manifest: examples/manifest_SP141_US2187_inference.yaml
-  mask: data/SP141_US2187_masks.tif
-engine_config: configs/sam2.yaml
-```
-
-Le manifeste source reste la référence pour l'identité de l'urne, ses dimensions, ses axes,
-les annotations et leur validité. Le launcher remplace **dans une copie générée** le crop, l'ancrage,
-les prompts et les cibles de l'épisode. Ne pas modifier le manifeste source pour chaque run.
-Les chemins de cette configuration sont relatifs au répertoire de lancement. Les chemins internes
-au manifeste conservent la convention existante : relatifs au manifeste source.
-
-Le `engine_config` est votre fichier modèle **déjà fonctionnel**, avec vos chemins de poids et device.
-Ce lanceur ne réinstalle ni SAM, ni Hydra, ni PyTorch et ne télécharge pas de checkpoint.
-
-## Un run
-
-```bash
-python -m src.funeria.experiment --set region.depth=80 objects.count=12
-```
-
-Cela utilise `configs/experiment.yaml` (configuration par défaut), sélectionne 80 coupes consécutives
-centrées sur `region.center_z`, et au plus 12 labels admissibles sur la coupe d'ancrage.
-Avec `y: null` et `x: null`, chaque coupe est entière : aucun crop XY implicite.
-
-Exemples de modifications du même point d'entrée :
-
-```bash
-python -m src.funeria.experiment --set region.depth=4 objects.count=4
-python -m src.funeria.experiment --set region.depth=12 region.center_z=800 objects.count=6
-python -m src.funeria.experiment --set region.depth=80 'region.y=[200,1500]' 'region.x=[100,1700]'
-```
-
-Ce sont des variations de configuration ; aucun fichier Python ou manifeste supplémentaire à écrire.
-`objects.count=null` signifie tous les labels **admissibles sur l'ancrage**, pas tous les os de l'urne.
-La limite d'aire s'applique encore : choisir `objects.min_area=1` pour ne pas filtrer par taille.
-Si moins de N labels sont admissibles, le nombre effectif est enregistré ; `require_count=true` impose N.
-Les voxels hors région ne sont pas des prédictions de fond.
-
-## Plusieurs expériences, une commande
-
-```bash
-python -m src.funeria.experiment \
-  --sweep region.depth=4,12,80 objects.count=4,12
-```
-
-Cela construit six configurations : 4/4, 4/12, 12/4, 12/12, 80/4, 80/12 (coupes/objets demandés).
-L'exécution est séquentielle. Chaque inférence utilise un processus neuf : pas de mémoire SAM partagée,
-pas de réutilisation accidentelle de l'état Hydra. Le coût de rechargement du modèle existe à chaque run.
-Les paramètres `--set` constituent les valeurs communes ; `--sweep` varie les axes désignés.
-En cas de `--set` et `--sweep` sur la même clé, le sweep détermine les valeurs de cette clé.
-
-Le même balayage peut être enregistré dans le fichier YAML :
-
-```yaml
-sweep:
-  region.depth: [4, 12, 80]
-  objects.count: [4, 12]
-cases: []
-```
-
-Puis `python -m src.funeria.experiment` suffit. Ne pas laisser un sweep non vide pour lancer ensuite
-un run unique sans l'avoir retiré du YAML : la configuration enregistrée reste appliquée.
-
-Pour des structures précises, non cartésiennes, utiliser `cases` **à la place** de `sweep` :
-
-```yaml
-sweep: {}
-cases:
-  - name: rapide
-    overrides:
-      region.depth: 4
-      objects.count: 4
-  - name: intermediaire
-    overrides:
-      region.depth: 12
-      objects.count: 6
-  - name: large
-    overrides:
-      region.depth: 80
-      objects.count: 12
-```
-
-Les overrides d'un cas utilisent des clés pointées. Les `--set` explicites ont priorité sur ces cas.
-Les sorties `output` sont communes à toute une campagne ; changer la région ou le backend ne change pas
-silencieusement le dossier de campagne.
-
-## Géométrie et ancrage
-
-- `region.mode=centered` : intervalle `[center_z - depth//2, début + depth[`, ancrage au centre.
-- `region.mode=bounds` et `region.z_bounds=[a,b]` : intervalle explicite, ancrage au milieu par défaut.
-- `region.mode=full` : toute la profondeur Z ; Y et X restent configurables.
-- `region.anchor_z` : ancrage explicite, sinon règle ci-dessus. Pour centered, `center_z=null` hérite du manifeste.
-
-Aucune troncature automatique aux bords. Une région hors volume provoque une erreur claire.
-Le nombre de frames autorisé par le runner est synchronisé avec le crop : inutile d'éditer en parallèle
-`prediction.max_frames` du modèle. `limits.max_frames` est un plafond supplémentaire facultatif.
-`full` ne réalise PAS de découpage, ni de fusion de blocs et ne garantit pas la faisabilité mémoire.
-
-## Stratégies de prompts
-
-`objects.mode` choisit une brique :
-
-| Mode | Comportement |
+| Profil | Ce qui est réellement calculé |
 |---|---|
-| `gt_points` | Un point intérieur par label sélectionné, depuis le masque à l'ancrage |
-| `gt_boxes` | Une boîte 2D par label sélectionné, depuis le masque à l'ancrage |
-| `existing` | Conserver le fichier de prompts du manifeste, sans sélection automatique |
+| [guided_masks](../configs/experiments/guided_masks.yaml) | Masques GT à Z=52 et Z=80, puis suivi Z jusqu'à 319. **Pas de cubes ni de découverte autonome.** |
+| [guided_sweep](../configs/experiments/guided_sweep.yaml) | Six cas guidés : 4/12/80 coupes × 4/12 objets demandés |
+| [cubes_pilot](../configs/experiments/cubes_pilot.yaml) | Trois cubes de 24³, vote multi-axes et raccordement des IDs |
+| [cubes_half_urn](../configs/experiments/cubes_half_urn.yaml) | Demi-volume, 196 visites : **potentiellement très long** |
+| [rapid](../configs/experiments/rapid.yaml) | Découverte espacée, suivi Z partagé et nombre d'objets plafonné |
+| [automatic](../configs/experiments/automatic.yaml) | Union indépendante par coupe, sans suivi d'identités |
 
-En `existing`, `count`, `min_area`, `selection` et `ids` ne modifient pas le fichier : tous les prompts
-sont conservés. Changer la région ou l'ancrage doit rester compatible avec leurs coordonnées.
-Les supports en masques 2D existants restent possibles via ce mode.
+Ces profils sont des YAML, pas des scripts à modifier. Ils réutilisent les
+configurations des moteurs : poids, précision, prétraitement et algorithmes
+ne changent pas implicitement. Les identités proposées ne sont pas des os validés.
 
-Pour les modes GT, `objects.selection` vaut `spatial`, `largest`, `random` ou `ids`.
-La méthode spatiale commence par la plus grande région, puis choisit les centres les plus éloignés
-normalisés par hauteur/largeur. Les points SAM sont ensuite pris **dans** les objets via une transformée
-de distance au fond ; ils ne sont pas placés naïvement au centroïde.
+## Retrouver les résultats
 
-```bash
-python -m src.funeria.experiment --set objects.selection=ids 'objects.ids=[20,110,221]' objects.count=null
-```
-
-Avec les mêmes ancrage, crop XY, paramètres et seed, une sélection de 4 objets est le préfixe
-de celle de 12 objets pour spatial/largest/random. Changer seulement la profondeur ne change pas ces prompts.
-Le masque sur les autres coupes n'est pas utilisé pour choisir les objets ou leurs coordonnées.
-La signature des prompts est enregistrée, pour vérifier les comparaisons.
-
-**Protocole scientifique :** les modes `gt_points`/`gt_boxes` utilisent une localisation fournie par la
-vérité terrain. C'est une segmentation guidée avec modèle gelé, pas une détection autonome des os.
-Les identifiants sont des valeurs du masque, pas une validation anatomique des fragments.
-Les objects absents de l'ancrage ne sont pas des cibles automatiques de ce run.
-
-## Évaluation
-
-`evaluation.mode=inherit` évalue seulement si le manifeste contient une annotation.
-`none` désactive l'évaluation, `prompted` l'exige et échoue si l'annotation n'est pas déclarée.
-Aucun changement automatique de `exhaustive` ou de `validity` n'est effectué.
-Une référence partielle conserve son volume de validité. Les supports sont sélectionnés dans la région valide.
-
-`objects.label_policy=positive` reprend la convention de vos exemples : 0=fond, valeurs positives=os,
-et ignore explicite hérité. Cela doit être une convention validée par l'équipe.
-Ce mode actualise la liste des valeurs présentes dans le crop pour le schéma d'évaluation.
-Le scan des coupes query a lieu **après** avoir fixé les prompts et ne sert qu'à ce schéma.
-`declared` utilise exclusivement le schéma du manifeste ; une valeur inconnue fait échouer la préparation.
-
-`task=prompted` compare les prédictions aux seules cibles sélectionnées. Les autres objets ne sont pas
-retirés de la zone valide : un débordement sur eux reste une erreur. La coupe d'ancrage est séparée
-des coupes query par l'évaluateur existant. On ne moyenne pas automatiquement les Dice de régions ou
-ensembles de cibles différents pour proclamer un "meilleur modèle".
-
-## Vérifier sans lancer de modèle
-
-```bash
-python -m src.funeria.experiment --plan --set region.depth=80 objects.count=12
-python -m src.funeria.experiment --prepare-only --set region.depth=80 objects.count=12
-```
-
-`--plan` lit les déclarations du manifeste, calcule les dimensions et l'estimation de stockage, mais ne lit
-pas les pixels des TIFF, ne compte pas les objets effectifs et n'importe pas SAM.
-`--prepare-only` lit les supports, crée et valide les entrées, mais n'appelle pas le modèle.
-Ces options ont priorité sur les variantes : elles ne se transforment pas en run par erreur.
-Une relance normale crée une nouvelle campagne ; il n'y a pas encore de reprise d'une préparation
-existante (le calcul déterministe est refait).
-
-## Modèles, prétraitement et ressources
-
-```bash
-python -m src.funeria.experiment --set engine_config=configs/sam3.yaml
-python -m src.funeria.experiment --set engine_overrides.backend.device=cpu
-```
-
-Le second exemple concerne un backend prenant en charge CPU. Il ne change pas les capacités de SAM3.
-Le champ `backend.model_config` reste le chemin de configuration interne de SAM, jamais transformé en
-chemin vers un YAML utilisateur. Les chemins de checkpoints sont résolus depuis le répertoire de lancement.
-Ni les modes de précision, ni les paramètres de prétraitement du moteur ne sont harmonisés implicitement.
-
-`limits.max_output_gb` borne l'estimation des fichiers de sortie denses avant la création des prédictions.
-L'estimation inclut les masques par objet, l'union, les instances, les logits facultatifs et les exports TIFF.
-Elle n'inclut pas la mémoire de SAM, les en-têtes, les journaux ou les artefacts facultatifs.
-`null` désactive cette garde. Augmenter les limites n'ajoute aucune optimisation mémoire.
-
-## Sorties et erreurs
+La console affiche le dossier de campagne et le lien du rapport.
+Chaque lancement crée une sortie neuve dans `runs/experiments` :
 
 ```text
-runs/experiments/<campagne unique>/
-  campaign.yaml
-  campaign_status.json
-  summary.csv
-  summary.json
+<workflow>_<date>_<identifiant>/
+  summary.csv, summary.json       Tableau de tous les cas
+  campaign.yaml                  Configuration résolue
   000_case_000/
-    experiment.yaml
-    plan.json
-    selection.json
-    experiment_status.json
-    inputs/
-      manifest.yaml
-      prompts.json
-      predict.yaml
-    inference.log
-    run/
-      metrics_3d.json
-      metrics_slices.csv
-      resources.json
-      predictions/instances.tif
-  001_case_001/
-    ...
+    inputs/                      Paramètres, manifeste et supports générés
+    inference.log                Sortie du moteur
+    run/                         Prédictions, scores et provenance
+  report/index.html              Rapport à ouvrir
 ```
 
-Le tableau de synthèse relie les scores query à la région et aux IDs effectivement testés.
-Aucun ancien run n'est écrasé. `output.name` fixe un nom seulement s'il est encore disponible.
-Une erreur est enregistrée dans `error.txt` et la synthèse ; aucun fallback de SAM vers toy.
-`continue_on_error=true` poursuit les autres cas et conserve un code de sortie final non nul en cas d'erreur.
-La console et `inference.log` reçoivent les sorties du runner. Les anciens scripts de préparation
-ne sont plus nécessaires dans ce workflow et ne sont pas importés.
+Les noms historiques du parcours guidé restent inchangés. Les campagnes sont
+séquentielles, avec un processus neuf par inférence. Aucun ancien résultat ni
+fichier source n'est écrasé ou déplacé.
 
-## Entrée Hydra facultative
+| Option | Effet |
+|---|---|
+| `--plan` | Lit les déclarations, pas les pixels ; ne charge aucun modèle |
+| `--prepare-only` | Vérifie les TIFF et prépare les supports ; sans inférence |
+| `--no-report` | Ne produit pas de HTML |
+| `--report` | Active le HTML pour une configuration qui le désactive |
+| `--interactive` | Active le rapport guidé avec navigation par ID |
 
-Cette interface utilise la même préparation et le même moteur, sans changer le Python de l'inférence.
-Conserver Hydra 1.3.2/OmegaConf 2.3.0 de votre environnement corrigé. Depuis la racine du dépôt :
+Un plan ou une préparation n'est pas repris automatiquement : le lancement
+normal crée sa propre campagne. Les cubes et le suivi rapide ont déjà leur
+visualiseur ; l'automatique indépendant n'a que des aperçus sans IDs.
+Si seul le rendu échoue, ne pas relancer SAM :
 
 ```bash
-python -m src.funeria.hydra_experiment -m region.depth=4,12,80 objects.count=4,12
+.venv/bin/python -m src.funeria.analytics CHEMIN_CAMPAGNE --report
 ```
 
-Dans ce mode, laisser `sweep: {}` et `cases: []` dans le YAML : c'est Hydra qui distribue les combinaisons.
-Les dossiers sont ceux de `hydra.run.dir`/`hydra.sweep.dir`. Cette entrée cible l'usage depuis le dépôt
-ou une installation editable, pas un wheel autonome dépourvu du dossier configs de projet.
-L'entrée facultative Hydra n'a pas été exécutée dans l'environnement de livraison ; son test explicite
-est sauté faute de bibliothèque. L'entrée CLI principale et ses sous-processus ont été exécutés.
+## Voir les supports et cubes dans Napari
 
-Sources de l'interface Hydra :
-https://hydra.cc/docs/1.3/tutorials/basic/running_your_app/multi-run/
-https://hydra.cc/docs/1.3/tutorials/basic/running_your_app/working_directory/
+Le chemin de la run suffit pour retrouver l'image et ses coordonnées :
 
-## Organisation du code
+```bash
+.venv-napari/bin/python -m src.funeria.visualize runs/guided_client_20261106 \
+  --overlays --z 80
+```
 
-`experiment.py` ne traite que les arguments. `experiments/config.py` contrôle les paramètres,
-`variants.py` construit les variantes, `regions.py` la géométrie, `source.py` résout les chemins,
-`mask_data.py` lit les labels/validités, `selection.py` sélectionne les cibles,
-`supports.py` construit les prompts, `annotation.py` prépare l'évaluation,
-`preparation.py` assemble les entrées, `engine.py` adapte la configuration du runner,
-`execution.py` isole les inférences, `campaign.py` orchestre, et `reporting.py` produit la synthèse.
-Tous les fichiers sources restent courts et importables séparément.
+Un chemin vers `predictions/instances.npy` fonctionne aussi. Ajouter `--check-only`
+pour vérifier sans ouvrir de fenêtre. Les couches se masquent avec leur icône
+d'œil dans Napari :
+
+- **Supports GT / manuels** : masques réellement fournis, seulement à leur Z.
+- **Prompts positif / négatif** et **boîtes** : indications archivées, si présentes.
+- **Cubes actifs (coupe Z)** : contours du pavage archivé, mis à jour en parcourant Z.
+
+Le contrôle client est en pleine largeur : **aucun cube à afficher**. Ses supports
+GT sont à Z=52 et Z=80 ; à Z=104, les contours prédits ne sont plus des indications
+fournies au modèle. Aucune grille fictive ou liste de points automatiques non
+archivés n'est reconstruite. Le visualiseur ne relance ni ne corrige la segmentation.
+Conserver les fichiers de supports référencés par l'archive.
+Pour comparer plusieurs sources, l'ancienne syntaxe `--manifest/--image` avec
+plusieurs `--prediction NOM CHEMIN` reste disponible, ainsi que `--disagreement`.
+
+## Modifier une expérience
+
+Pour un essai ponctuel :
+
+```bash
+.venv/bin/python -m src.funeria.experiment rapid --plan \
+  --set 'region.z_bounds=[52,96]' 'engine_overrides.schedule.anchors=[52,80]'
+```
+
+Pour enregistrer cette variante, créer un YAML à côté du profil de référence :
+
+```yaml
+extends: rapid.yaml
+region:
+  z_bounds: [52, 96]
+engine_overrides:
+  schedule:
+    anchors: [52, 80]
+```
+
+Puis `python -m src.funeria.experiment --config CHEMIN_YAML`.
+`extends` désigne un seul parent, relatif au YAML ; mappings fusionnés, listes
+remplacées, cycles et clés inconnues refusés. Les autres chemins de configuration
+sont relatifs au répertoire de lancement ; ceux d'un manifeste restent relatifs
+au manifeste. Un nom `output.name` explicite doit être encore disponible.
+
+Pour un balayage, utiliser `--sweep cle=v1,v2` ou un mapping YAML `sweep`.
+Pour des cas non cartésiens, utiliser `cases: [{name: ..., overrides: {...}}]`
+avec des clés pointées. `cases` et `sweep` sont exclusifs ; `--set` prime sur les
+cas nommés, tandis qu'un sweep prime sur `--set` pour son axe.
+`output` et `report` doivent être communs à tous les cas.
+
+## Réglages avancés et limites
+
+- **Région** : bornes globales `[début, fin[`, jamais tronquées silencieusement.
+  Les moteurs natifs héritent par défaut de leur crop (`mode: inherit`).
+  `centered` utilise `center_z` et `depth` ; `bounds` utilise `z_bounds` ;
+  `full` prend tout Z. Dans ces trois derniers modes, XY est complet si nul.
+  Modifier le crop peut modifier le fenêtrage : c'est une autre expérience.
+- **Guidé historique** (`workflow: guided`) : `objects.mode` choisit `gt_points`,
+  `gt_boxes` ou `existing` ; sélection `spatial`, `largest`, `random` ou `ids`.
+  `count: null` garde tous les labels admissibles sur l'ancrage, pas tous les os.
+  `existing` conserve les indications sans appliquer les options de sélection.
+- **Masques GT** (`guided_masks`) : `mask_supports` fixe les plans et plafonds.
+  Trop d'objets provoque une erreur, pas un tronquage. Protocole oracle, avant
+  seulement, sans corrections. Les masques XY restent sur la grille native.
+- **Moteurs natifs** : utiliser `engine_overrides`, pas les options `objects`,
+  `evaluation` ou `protocol` du préparateur guidé. Les ancrages de découverte
+  doivent être adaptés explicitement quand Z change.
+- **Évaluation guidée** : `inherit` reprend l'annotation, `none` désactive les
+  scores, `prompted` exige la référence. Validité et exhaustivité sont héritées,
+  jamais inventées. `label_policy: positive` suppose 0=fond et labels positifs
+  cibles ; `declared` respecte les labels déclarés. La qualité reste distincte
+  de la cohérence du suivi. Ne pas moyenner des tâches/cibles incompatibles.
+- **Ressources** : plafonds natifs conservés. `limits.max_output_gb` est une
+  estimation disque, pas RAM/VRAM/temps ; indisponible pour cubes/rapid, donc null.
+  Aucun repli silencieux vers CPU ou toy. Les échecs restent dans les statuts
+  et logs ; `continue_on_error` conserve un code final non nul en cas d'erreur.
+
+Pour rejouer des indications déjà préparées : `workflow: prediction` et
+`engine_config: CHEMIN/config_resolved.yaml`, en conservant ses fichiers référencés.
+L'entrée Hydra facultative garde sa propre composition (pas `extends`) et ses
+balayages `-m`. Les anciens modules CLI restent des entrées compatibles.
+Les initialisations multi-Z, corrections et cycles sont documentés dans
+[PROPAGATION.md](PROPAGATION.md) ; les réglages du guidé dans
+[experiment.yaml](../configs/experiment.yaml).
+
+### Accélération SAM2 sans réduction de précision
+
+`backend.prefetch_features=true` pré-encode une coupe à la fois sur CUDA, dans
+un cache de deux entrées et un flux réutilisé. Aucun passage à bfloat16/TF32 ni
+encodage par lots. L'option est inactive sur CPU.
+Le contrôle RTX 3060 sur 588 coupes est passé de 242,75 à 225,71 s pour la
+propagation et le stockage, avec masques et métriques identiques ; ce gain de
+7 % n'est pas garanti sur d'autres tâches. Désactiver par
+`--set engine_overrides.backend.prefetch_features=false`.
+
+La gestion des statuts, ressources, provenance et nettoyage des trois moteurs
+de découverte est mutualisée ; leurs calculs restent distincts.
+La GUI de sélection visuelle des zones reste une étape séparée.

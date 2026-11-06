@@ -17,6 +17,26 @@ d'identités 3D ; la découverte exhaustive et la qualité ne sont pas garanties
 
 **Pour installer et lancer le projet pas à pas : [Guide de lancement](LANCEMENT.md).**
 
+## Lancer une run
+
+Depuis la racine du dépôt, avec l'environnement installé :
+
+```bash
+.venv/bin/python -m src.funeria.experiment --list         # Choisir un profil
+.venv/bin/python -m src.funeria.experiment guided_masks   # Calcul + rapport HTML
+```
+
+Ajouter `--plan` pour vérifier sans calcul. Remplacer `guided_masks` par
+`guided_sweep`, `cubes_pilot`, `cubes_half_urn`, `rapid` ou `automatic`.
+**Le contrôle `guided_masks` n'utilise pas de cubes : il suit des masques GT.**
+La console indique la sortie et le rapport. [Options et variantes YAML](docs/EXPERIMENTS.md).
+
+Pour ouvrir une run déjà calculée dans Napari, avec ses supports/cubes réels :
+
+```bash
+.venv-napari/bin/python -m src.funeria.visualize runs/guided_client_20261106 --overlays --z 80
+```
+
 **Environnements Napari et développement complet (toutes les bibliothèques) :
 [procédures d'installation](docs/INSTALLATION.md#parcours-actuels--napari-et-développement-complet).**
 
@@ -90,7 +110,7 @@ src/funeria/
   predict.py              CLI YAML
   automatic.py            CLI SAM2 image : découverte indépendante par coupe
   visualize.py            CLI Napari : image, prédictions et désaccord facultatif
-  experiment.py           CLI principale des expériences et campagnes
+  experiment.py           CLI commune aux expériences et campagnes de tous les moteurs
   experiments/            Régions, sélection, préparation, exécution, synthèse
   hydra_app.py            Même moteur, configuration Hydra
   hydra_experiment.py     Campagnes via Hydra, facultatif

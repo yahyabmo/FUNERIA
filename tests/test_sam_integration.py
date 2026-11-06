@@ -47,6 +47,76 @@ def test_real_sam2_interactive_late_object_and_correction():
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize("mode", ["forward", "reverse", "session", "early_close", "repeat"])
+def test_real_sam2_prefetch_preserves_exact_logits(mode):
+    checkpoint = os.environ.get("FUNERIA_SAM2_CHECKPOINT")
+    if not checkpoint:
+        pytest.skip("FUNERIA_SAM2_CHECKPOINT absent : equivalence CUDA non executee")
+    import numpy as np
+    import torch
+    from dataclasses import replace
+    from funeria.backends.sam2_backend import Sam2Backend
+    from funeria.contracts import Prompt
+
+    device = os.environ.get("FUNERIA_SAM2_DEVICE", "cuda")
+    if not device.startswith("cuda") or not torch.cuda.is_available():
+        pytest.skip("Le pre-encodage SAM2 requiert CUDA")
+
+    class Frames:
+        shape = (4, 24, 32)
+        def __len__(self): return self.shape[0]
+        def __getitem__(self, index):
+            image = np.zeros((24, 32, 3), np.uint8)
+            image[3:12, 4+index:16+index] = 180
+            image[15:22, 21:30] = 240
+            return image
+
+    baseline = Sam2Backend(checkpoint, os.environ.get(
+        "FUNERIA_SAM2_CONFIG", "configs/sam2.1/sam2.1_hiera_b+.yaml"), device=device)
+    accelerated = Sam2Backend(checkpoint, "shared", device=device,
+                              prefetch_features=True, predictor=baseline.predictor)
+    anchor = 2 if mode == "reverse" else 0
+    first = Prompt(7, anchor, "synthetic", points=np.array([[8, 6]], np.float32),
+                   labels=np.array([1]))
+    second = Prompt(23, anchor, "synthetic", points=np.array([[25, 18]], np.float32),
+                    labels=np.array([1]))
+
+    def collect(backend):
+        torch.manual_seed(0)
+        if mode == "early_close":
+            stream = backend.propagate(Frames(), [first, second], anchor, False)
+            try:
+                return [next(stream)]
+            finally:
+                stream.close()
+        if mode == "repeat":
+            frames = list(backend.propagate(Frames(), [first, second], anchor, False))
+            frames.extend(backend.propagate(Frames(), [first, second], anchor, False))
+            return frames
+        if mode != "session":
+            return list(backend.propagate(Frames(), [first, second], anchor, mode == "reverse"))
+        with backend.session(Frames()) as session:
+            session.add(first)
+            frames = list(session.segment(0, 1))
+            session.add(replace(second, z=2))
+            session.add(replace(first, z=2, action="correct"))
+            frames.extend(session.segment(2, 3))
+            frames.extend(session.segment(1, 0, reverse=True))
+            return frames
+
+    try:
+        reference, candidate = collect(baseline), collect(accelerated)
+        assert [(frame.index, frame.object_ids) for frame in candidate] == [
+            (frame.index, frame.object_ids) for frame in reference]
+        for expected, actual in zip(reference, candidate):
+            assert actual.logits.dtype == np.float32
+            np.testing.assert_array_equal(actual.logits, expected.logits)
+    finally:
+        accelerated.close()
+        baseline.close()
+
+
+@pytest.mark.integration
 def test_real_sam2_temporal_runner(temporal_scene):
     checkpoint = os.environ.get("FUNERIA_SAM2_CHECKPOINT")
     if not checkpoint:

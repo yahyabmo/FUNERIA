@@ -8,6 +8,17 @@ L'objectif est d'explorer l'urne par sous-volumes, prolonger les objets dans
 plusieurs directions et conserver leurs identifiants entre les visites.
 **La qualité anatomique de ces identités n'est pas validée.**
 
+Pour une nouvelle expérience, utiliser le [lanceur commun](EXPERIMENTS.md#point-dentrée-commun)
+et le [profil du pilote](../configs/experiments/cubes_pilot.yaml) :
+
+```bash
+.venv/bin/python -m src.funeria.experiment --config configs/experiments/cubes_pilot.yaml --plan
+.venv/bin/python -m src.funeria.experiment --config configs/experiments/cubes_pilot.yaml
+```
+
+Le second appel génère aussi le rapport HTML. Le moteur et ses paramètres sont
+les mêmes ; les commandes élémentaires ci-dessous restent compatibles.
+
 ## Ce que signifie « mémoire »
 
 Deux mécanismes différents sont utilisés :
@@ -58,6 +69,137 @@ répertoire de lancement, comme pour les commandes existantes.
 
 Ne pas lancer les modèles SAM en parallèle. Une sortie existante est refusée ;
 un run échoué n'est pas repris automatiquement. Choisir une sortie neuve.
+
+### Pilote : première coupe, suivi et nouvelles découvertes avec HTML
+
+[La configuration pilote](../configs/sam2_cubes_pilot.yaml) parcourt trois cubes
+de 24³, successifs selon Z : `[316,340[`, `[332,356[` et `[348,372[`.
+La région XY reste `[284,308[` × `[280,304[`, soit une région totale de 56 × 24 × 24.
+La première couche du **pilote** est donc Z=316, pas Z=0 de l'urne.
+Cette région de développement a été choisie en inspectant les annotations pour
+contenir un objet au départ et d'autres plus loin ; ce n'est pas un benchmark aveugle.
+Le moteur ne lit ni ces annotations ni les prompts du manifeste.
+Un premier essai à Z=300 n'a retenu aucun objet initial ; ce résultat négatif a été
+conservé. Le départ Z=316 a été choisi après observation d'une proposition initiale,
+sans changer les seuils, pour pouvoir exercer le suivi. Cette sélection de
+développement ne doit pas être présentée comme une évaluation indépendante.
+
+`cubes.initialization=first_z` limite les **propositions de découverte du premier cube**
+à sa première coupe Z. Les masques retenus sont ensuite propagés selon les axes
+configurés. Dans les cubes suivants, les objets connus sont repris et la découverte
+multi-coupes/multi-axes reste active. Les votes et propagations arrière peuvent
+affiner la première coupe : ce protocole n'est pas un traitement strictement causal.
+La valeur par défaut `all_anchors` conserve le comportement historique.
+
+```bash
+cd /home/farnoud/Bureau/Projet_semestriel/Funeria_explore &&
+source .venv/bin/activate &&
+CUBES_RUN="runs/cubes_pilot_$(date +%Y%m%d_%H%M%S)" &&
+python -m src.funeria.cube_discovery \
+  --config configs/sam2_cubes_pilot.yaml --check-only &&
+python -m src.funeria.cube_discovery \
+  --config configs/sam2_cubes_pilot.yaml --output "$CUBES_RUN" &&
+python -m src.funeria.analytics "$CUBES_RUN" \
+  --report --slices 12 --output "$CUBES_RUN/rapport_html" &&
+xdg-open "$CUBES_RUN/rapport_html/index.html"
+```
+
+Le rapport HTML des cubes montre :
+
+- les identifiants découverts dans le premier cube, puis dans les suivants ;
+- les réobservations entre cubes et les observations rejetées ;
+- l'ancrage et les cubes associés à chaque identifiant ;
+- les aires prédites par identifiant sur toutes les coupes, pour repérer les ruptures du suivi ;
+- la première coupe et des coupes réparties dans le pilote, avec image, union et instances colorées ;
+- une commande Napari pour parcourir toutes les coupes.
+
+Les nouveaux identifiants ne prouvent pas de nouveaux os : une fragmentation peut
+créer plusieurs IDs pour un même objet. Les comptes du registre ne remplacent pas
+un Dice, un rappel des os ni une validation des identités. Le rapport n'invente pas
+ces métriques ; il ne relance pas SAM et ne modifie pas les prédictions.
+`--metrics-only` garde les tableaux et graphiques sans ouvrir les volumes.
+Le pilote active le pré-encodage CUDA borné, sans réduction de précision FP32.
+
+### Toute la largeur, depuis la première couche utilisable jusqu'au milieu
+
+**Pour une démonstration à échéance courte**, voir le
+[protocole rapide sur grandes coupes et l'étude des pavages](DEMO_RAPIDE.md).
+Il évite le pavage exhaustif, mais change volontairement le protocole
+(Z uniquement, découverte espacée, plafonds d'objets). Ce n'est pas une
+accélération à résultats identiques des cubes décrits ci-dessous.
+
+[La configuration demi-urne](../configs/sam2_cubes_half_urn.yaml) couvre
+**Z=[52,320[, Y=[0,640[, X=[0,640[** : 268 coupes complètes du TIFF 640³,
+sans nouveau redimensionnement. Z=52 est le départ précédemment choisi :
+la première coupe contenant une annotation d'au moins 50 pixels. Ce choix
+ne garantit pas une détection automatique ; le moteur ne lit pas les annotations.
+Z=0 est vide. Le milieu désigne ici Z=320 dans la grille, pas une distance
+anatomique calibrée ni une orientation certifiée par des métadonnées.
+
+Le mode **`first_z_layer`** ajoute un passage initial sur toutes les tuiles XY :
+
+1. 49 visites de cubes 128³, recouvrement de 32 voxels ; seules les propositions
+   de Z=52 sont utilisées pour initialiser, puis propagées en Z/Y/X.
+2. 147 visites d'exploration, sur trois étages Z : `[52,180[`, `[148,276[`,
+   `[192,320[`. Le premier étage est **revisité**, sinon les objets apparus
+   après Z=52 mais avant le deuxième étage seraient manqués.
+
+Les sources des observations portent `phase=initialization` ou `exploration`.
+Le rapport distingue les cohortes à partir de cette phase, pas du seul premier cube.
+Une revisite du même cube ne compte pas, à elle seule, comme réobservation dans
+plusieurs régions spatiales. `first_z` et `all_anchors` conservent leur protocole.
+Ce n'est pas un suivi causal : les propagations arrière affinent les coupes précédentes.
+
+**Coût : ne pas prévoir seulement 1–2 h.** Sur RTX 3060, un sondage réel en FP32
+avec cette configuration a mesuré environ **140 s pour un candidat multi-axe
+dans un cube 128³**, et 16, 24, 18 propositions distinctes sur trois plans Z
+d'un cube dense (avant prise en compte des objets connus). Ce n'est ni une
+mesure d'un cube complet ni une estimation fiable du nombre final de candidats.
+Avec 196 visites, le calcul peut durer **plusieurs jours**. À titre de scénario,
+10 candidats par visite représenteraient déjà environ 76 h de propagation ;
+le dédoublonnage, les régions vides et les reprises rendent la charge variable.
+La limite de 2 048 candidats par visite est un garde-fou d'échec explicite,
+pas un quota tronquant les résultats ni une limite de temps. Il n'y a pas
+de reprise automatique après interruption. Ne pas lancer ce profil si le GPU
+doit être libéré après 2 h.
+
+Les seuils, la grille, les trois axes et la précision du pilote sont conservés ;
+le champ, le pavage, le passage initial et le fenêtrage percentile de la nouvelle
+région changent. Les résultats ne sont donc pas censés être identiques au petit pilote.
+Le seuil d'aire maximale reste relatif à la tuile ; un objet proposé peut être
+de la paroi ou du sédiment, pas nécessairement un os.
+
+```bash
+cd /home/farnoud/Bureau/Projet_semestriel/Funeria_explore &&
+CUBES_RUN="$PWD/runs/cubes_demi_urne_$(date +%Y%m%d_%H%M%S)" &&
+.venv/bin/python -m src.funeria.cube_discovery \
+  --config configs/sam2_cubes_half_urn.yaml --check-only &&
+(
+  set -o pipefail
+  .venv/bin/python -u -m src.funeria.cube_discovery \
+    --config configs/sam2_cubes_half_urn.yaml --output "$CUBES_RUN" \
+    2>&1 | tee "$CUBES_RUN.log"
+) &&
+.venv/bin/python -m src.funeria.analytics "$CUBES_RUN" \
+  --report --slices 12 --output "$CUBES_RUN/rapport_html" &&
+xdg-open "$CUBES_RUN/rapport_html/index.html"
+```
+
+Le HTML inclut désormais un **visualiseur local de toutes les coupes** :
+curseur Z, lecture/pause, opacité, couleurs par ID ou par cohorte initiale/nouvelle.
+La coupe complète est affichée à gauche ; le cadre cyan situe la région explorée,
+dont les prédictions sont affichées à droite. Les pixels hors région ne sont
+pas présentés comme un résultat négatif. Les PNG restent sur la grille native.
+Les couleurs d'ID se répètent après 20 ; les numéros visibles sont affichés.
+Le graphique d'aires affiche au maximum 12 IDs et précise ce nombre.
+
+Le rapport est disponible **après** une inférence réussie, pas en direct.
+Le journal affiche la progression entre visites ; un candidat peut prendre
+plusieurs minutes. Les images du visualiseur augmentent la taille du rapport.
+Pour le partager, conserver **tout** le dossier `rapport_html`, notamment
+`viewer.html` et `viewer_assets/` : aucune connexion réseau ni serveur requis.
+On peut aussi régénérer le nouveau visualiseur pour un ancien run de cubes,
+dans une sortie neuve, sans relancer SAM2.
 
 ### Voir les identifiants dans Napari
 

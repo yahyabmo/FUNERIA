@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 from funeria.cubes.geometry import (
-    CubeFrames, CubeOptions, anchor_indices, best_seed, iter_cubes, oriented,
+    CubeFrames, CubeOptions, anchor_indices, best_seed, initialization_count, iter_cubes, oriented,
 )
 from funeria.geometry import Crop
 from funeria.preprocessing import IntensityWindow
@@ -62,7 +62,27 @@ def test_seed_largest_plane_and_inverse_orientation():
     {"axes": ("time",)}, {"anchor_stride": 0}, {"max_cubes": True},
     {"max_candidates_per_cube": -1}, {"min_overlap_voxels": 0},
     {"match_iou": float("nan")}, {"duplicate_overlap": 0},
+    {"initialization": "unknown"}, {"initialization": "first_z", "axes": ("x",)},
+    {"initialization": "first_z_layer", "axes": ("y", "x")},
 ])
 def test_reject_invalid_or_unsafe_settings(settings):
     with pytest.raises(ValueError):
         CubeOptions(**settings)
+
+
+def test_first_layer_visits_all_xy_tiles_before_exploration_and_revisits_first_slab():
+    region = Crop((52, 320), (0, 640), (0, 640))
+    options = CubeOptions(size=(128, 128, 128), overlap=(32, 32, 32),
+                          initialization="first_z_layer", max_cubes=196)
+    cubes = list(iter_cubes(region, options))
+    count = initialization_count(region, options)
+    assert count == 49 and len(cubes) == 196
+    assert all(cube.z == (52, 180) for cube in cubes[:count])
+    assert cubes[:count] == cubes[count:2 * count]
+    assert {cube.z for cube in cubes[count:]} == {(52, 180), (148, 276), (192, 320)}
+    covered = np.zeros((640, 640), bool)
+    for cube in cubes[:count]:
+        covered[slice(*cube.y), slice(*cube.x)] = True
+    assert covered.all()
+    assert initialization_count(region, CubeOptions()) == 0
+    assert initialization_count(region, CubeOptions(initialization="first_z")) == 1

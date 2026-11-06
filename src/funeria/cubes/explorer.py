@@ -6,8 +6,9 @@ from ..contracts import Prompt
 from ..geometry import Crop
 from ..io.tiff import TiffVolume
 from ..preprocessing import IntensityWindow
-from .geometry import CubeFrames, CubeOptions, anchor_indices, best_seed, oriented
+from .geometry import CubeFrames, CubeOptions, anchor_indices, best_seed, initialization_count, oriented
 from .memory import ObjectMemory
+from .proposals import merge_proposal
 from .sam2 import CubeBackend
 
 
@@ -82,17 +83,10 @@ class CubeExplorer:
                     raise ValueError("Découverte : masque booléen non vide natif et score fini requis.")
                 if self._known_seed(mask, labels) is not None:
                     continue
-                for index, (previous, previous_score) in enumerate(proposals):
-                    intersection = int(np.count_nonzero(mask & previous))
-                    if intersection / min(int(mask.sum()), int(previous.sum())) >= self.options.duplicate_overlap:
-                        if score > previous_score:
-                            proposals[index] = (mask.copy(), score)
-                        break
-                else:
-                    proposals.append((mask.copy(), score))
-                    if len(proposals) + self.attempts > self.options.max_candidates_per_cube:
-                        raise RuntimeError("Trop de propositions distinctes pour max_candidates_per_cube. "
-                                           "Réduire le crop ou ajuster les filtres de découverte.")
+                merge_proposal(proposals, mask, score, self.options.duplicate_overlap)
+                if len(proposals) + self.attempts > self.options.max_candidates_per_cube:
+                    raise RuntimeError("Trop de propositions distinctes pour max_candidates_per_cube. "
+                                       "Réduire le crop ou ajuster les filtres de découverte.")
         return sorted(proposals, key=lambda proposal: proposal[1], reverse=True)
 
     def process(self, reader: TiffVolume, cube: Crop, cube_index: int) -> None:
@@ -102,6 +96,8 @@ class CubeExplorer:
         if not np.isfinite(raw).all():
             raise ValueError("Intensités NaN/Inf dans le cube.")
         self.attempts = 0
+        initial_only = cube_index < initialization_count(self.memory.region, self.options)
+        phase = "initialization" if initial_only else "exploration"
         known = self.memory.labels(cube)
         known_anchors = {axis: set() for axis in self.options.axes}
         for oid in (int(value) for value in np.unique(known) if value):
@@ -112,12 +108,13 @@ class CubeExplorer:
             axis, anchor, seed = best_seed(object_mask, self.options.axes)
             candidate = self._candidate(raw, axis, anchor, seed)
             self.memory.observe(candidate, cube, cube_index,
-                                {"kind": "memory", "axis": axis, "anchor_local": anchor},
+                                {"kind": "memory", "axis": axis, "anchor_local": anchor, "phase": phase},
                                 preferred_id=oid)
-        for axis in self.options.axes:
+        for axis in (("z",) if initial_only else self.options.axes):
             frames = CubeFrames(raw, axis, self.window)
             # Un masque hérité peut être partiel : redécouvrir aussi sur ses ancrages.
-            anchors = set(anchor_indices(len(frames), self.options.anchor_stride)) | known_anchors[axis]
+            anchors = ({0} if initial_only else
+                       set(anchor_indices(len(frames), self.options.anchor_stride)) | known_anchors[axis])
             for anchor in sorted(anchors):
                 labels = oriented(self.memory.labels(cube), axis)[anchor]
                 proposals = self._discover(frames[anchor], frames.planes[anchor], labels)
@@ -128,5 +125,5 @@ class CubeExplorer:
                     candidate = self._candidate(raw, axis, anchor, mask)
                     self.memory.observe(candidate, cube, cube_index,
                                         {"kind": "discovery", "axis": axis,
-                                         "anchor_local": anchor, "score": score})
+                                         "anchor_local": anchor, "score": score, "phase": phase})
         self.memory.finish_cube(cube, cube_index)

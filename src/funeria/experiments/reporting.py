@@ -12,6 +12,7 @@ def summary_row(directory: Path, name: str, status: str, error: str | None = Non
     metrics = read_document(metrics_file) if metrics_file.exists() else {}
     scores = metrics.get("subsets", {}).get("query", {}).get("union", {})
     return {"name": name, "status": status, "directory": str(directory),
+            "workflow": plan.get("workflow", "guided"),
             "shape_zyx": plan.get("shape_zyx"), "anchor_z": plan.get("anchor_z"),
             "requested_objects": plan.get("requested_objects"), "object_count": plan.get("object_count"),
             "selected_ids": plan.get("selected_ids"), "backend": plan.get("engine_name"),

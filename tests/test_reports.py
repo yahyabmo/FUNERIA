@@ -59,6 +59,40 @@ def test_run_report_does_not_change_sources_and_legacy_analytics(demo, tmp_path)
         build_report(destination, tmp_path / "report")
 
 
+def test_interactive_guided_report_labels_oracle_and_preserves_native_id_codes(temporal_scene):
+    import json
+    import re
+    from PIL import Image
+    root, cfg, _, _ = temporal_scene
+    cfg["protocol"]["oracle"] = True
+    destination = run(cfg)
+    report = build_report(destination, root / "interactive", slices=2, interactive=True)
+    html = report.read_text()
+    assert "GUIDE PAR ANNOTATIONS (ORACLE)" in html
+    viewer = (report.parent / "viewer.html").read_text()
+    assert "Isoler un ID" in viewer and "pas une detection autonome" in viewer
+    payload = re.search(r'id="viewer-data">(.*?)</script>', viewer)
+    assert payload is not None
+    data = json.loads(payload.group(1))
+    labels = np.load(destination / "predictions/instances.npy")
+    lookup = np.asarray([0, *data["objectIds"]], np.uint32)
+    assert set(data["objectIds"]) == set(read_document(destination / "predictions/metadata.json")["object_ids"])
+    assert len(data["frames"]) == len(labels)
+    for local, frame in enumerate(data["frames"]):
+        with Image.open(report.parent / frame["labels"]) as image:
+            codes = np.asarray(image).astype(np.uint32)
+            decoded = codes[..., 0] * 65536 + codes[..., 1] * 256 + codes[..., 2]
+            np.testing.assert_array_equal(lookup[decoded], labels[local])
+
+
+def test_interactive_is_incompatible_with_metrics_only(demo, tmp_path):
+    _, cfg = demo
+    destination = run(cfg)
+    with pytest.raises(ValueError, match="incompatibles"):
+        build_report(destination, tmp_path / "invalid", interactive=True, metrics_only=True)
+    assert not (tmp_path / "invalid").exists()
+
+
 def test_no_annotation_report_never_invents_quality(demo, tmp_path):
     manifest, cfg = demo
     document = read_document(manifest)

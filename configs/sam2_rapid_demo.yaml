@@ -1,0 +1,38 @@
+# Nouveau protocole qualitatif : pas un equivalent du vote par cubes XYZ.
+manifest: examples/manifest_SP141_US2187_640.yaml
+output_dir: runs/rapid_demo
+seed: 0
+crop:
+  z: [52, 320]
+  y: [0, 640]
+  x: [0, 640]
+export_tiff: true
+preprocessing:
+  mode: percentile
+  percentiles: [1, 99]
+  sample_slices: 16
+  pixels_per_slice: 65536
+  seed: 0
+backend:
+  name: sam2
+  checkpoint: checkpoints/sam2.1_hiera_base_plus.pt
+  model_config: configs/sam2.1/sam2.1_hiera_b+.yaml
+  device: cuda
+  precision: float32
+  offload_state: true
+  cache_size: 2
+  prefetch_features: true
+  apply_postprocessing: false
+discovery:
+  grid_stride: 8
+  points_per_batch: 4
+  foreground_threshold: 60.0
+  min_area: 50
+  max_area_ratio: 0.025
+  pred_iou_thresh: 0.75
+schedule:
+  anchors: [52, 80, 144, 208, 272]
+  max_new_per_anchor: 6
+  max_objects: 30
+  duplicate_overlap: 0.8
+  known_overlap: 0.25

@@ -7,8 +7,8 @@ import pytest
 import tifffile
 import yaml
 from funeria.geometry import Crop
-from funeria.io.comparison import Comparison, disagreement, load_comparison
-from funeria.io.json_utils import write_json
+from funeria.io.comparison import Comparison, disagreement, load_comparison, recorded_overlays, run_directory
+from funeria.io.json_utils import read_document, write_json
 from funeria import visualize
 
 
@@ -182,6 +182,97 @@ def test_cli_check_only_no_gui(scene, monkeypatch, capsys):
     monkeypatch.setattr(visualize, "show", lambda *args, **kwargs: pytest.fail("GUI interdite"))
     visualize.main()
     assert "forme (3, 4, 5)" in capsys.readouterr().out
+
+
+@pytest.fixture
+def archived(scene):
+    image, _, run, manifest = scene
+    doc = read_document(manifest)
+    doc.update(crop={"z": [2, 5], "y": [1, 5], "x": [2, 7]}, anchor_z=2)
+    write_json(run / "manifest_snapshot.json", doc)
+    write_json(run / "provenance.json", {"files": {
+        "manifest": {"path": str(manifest)}, "prompts": {"path": str(manifest.parent / "prompts.json")},
+        "image": {"path": str(image), "size_bytes": image.stat().st_size, "mtime_ns": image.stat().st_mtime_ns}}})
+    mask = np.zeros((6, 8), np.uint8)
+    mask[2:4, 3:5] = 1
+    np.save(manifest.parent / "support.npy", mask)
+    write_json(run / "prompts_snapshot.json", {"schema_version": 2, "coordinates": "input_tiff_pixels_xy",
+        "objects": [{"object_id": 7, "z": 2, "origin": "simulated_from_gt", "mask_path": "support.npy"},
+                    {"object_id": 9, "z": 4, "origin": "manual", "points": [[4, 3]], "labels": [1],
+                     "box": [3, 2, 5, 4]}]})
+    write_json(run / "preprocessing.json", {"lower": 0, "upper": 100})
+    return run, mask
+
+
+def test_direct_run_uses_archive_without_original_manifest_or_prompts(archived, scene):
+    root, mask = archived
+    scene[3].unlink()
+    with ExitStack() as stack:
+        comparison = load_comparison(stack, [("result", root / "predictions/instances.npy")], run=root)
+        assert comparison.crop == Crop((2, 5), (1, 5), (2, 7))
+        assert comparison.run == root
+    prompts, cubes = recorded_overlays(root)
+    assert cubes == []  # Never invent a tiling for a guided run.
+    assert [(p.object_id, p.z) for p in prompts] == [(7, 0), (9, 2)]
+    np.testing.assert_array_equal(prompts[0].mask, mask[1:5, 2:7])
+    np.testing.assert_array_equal(prompts[1].points, [[2, 2]])
+
+
+def test_missing_or_changed_archived_inputs_are_errors(archived, scene):
+    root, _ = archived
+    with pytest.raises(FileNotFoundError, match="absent"):
+        run_directory(root / "predictions/missing.npy")
+    (scene[3].parent / "support.npy").unlink()
+    with pytest.raises(FileNotFoundError):
+        recorded_overlays(root)
+    image = scene[0]
+    with image.open("ab") as handle:
+        handle.write(b"changed")
+    with ExitStack() as stack, pytest.raises(ValueError, match="changé"):
+        load_comparison(stack, [("result", root / "predictions/instances.npy")], run=root)
+
+
+def test_archived_cube_bounds_cannot_exceed_prediction(archived):
+    root, _ = archived
+    write_json(root / "cube_plan.json", {"cubes": [Crop((1, 4), (1, 5), (2, 7)).metadata()]})
+    with pytest.raises(ValueError, match="hors"):
+        recorded_overlays(root)
+
+
+@pytest.mark.parametrize("relative", ["", "predictions", "predictions/instances.npy"])
+def test_direct_cli_check_only_with_overlays(archived, monkeypatch, capsys, relative):
+    root, _ = archived
+    monkeypatch.setattr(sys, "argv", ["visualize", str(root / relative), "--overlays", "--z", "2", "--check-only"])
+    monkeypatch.setattr(visualize, "show", lambda *args, **kwargs: pytest.fail("GUI interdite"))
+    visualize.main()
+    output = capsys.readouterr().out
+    assert "Aucun pavage" in output and "Z=[2, 4]" in output
+
+
+def test_real_napari_support_planes_cube_slices_and_visibility(archived, monkeypatch):
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    napari = pytest.importorskip("napari")
+    root, mask = archived
+    write_json(root / "cube_plan.json", {"cubes": [
+        Crop((2, 4), (1, 5), (2, 6)).metadata(), Crop((3, 5), (1, 5), (3, 7)).metadata()]})
+    viewer = napari.Viewer(show=False)
+    try:
+        viewer.add_image(np.zeros((3, 4, 5)), translate=(2, 1, 2))
+        visualize.add_overlays(viewer, root, recorded_overlays(root))
+        supports = next(layer for layer in viewer.layers if layer.name.startswith("Supports"))
+        np.testing.assert_array_equal(supports.data[0], mask[1:5, 2:7] * 7)
+        cubes = viewer.layers["Cubes actifs (coupe Z)"]
+        for z, count in ((2, 1), (3, 2), (4, 1)):
+            viewer.dims.set_point(0, z)
+            supports._slice_dims(viewer.dims)
+            assert supports._slice.empty == (z != 2)
+            assert len(cubes.data) == count
+            assert all(np.all(vertices[:, 0] == z) for vertices in cubes.data)
+        cubes.visible = False
+        viewer.dims.set_point(0, 3)
+        assert not cubes.visible  # Moving Z must not override the user's layer toggle.
+    finally:
+        viewer.close()
 
 
 @pytest.mark.parametrize("extra", [["--z", "6"], ["--disagreement"], ["--axes", "XYZ"]])

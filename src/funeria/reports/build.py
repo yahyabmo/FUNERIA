@@ -10,9 +10,11 @@ from .previews import create_previews, napari_command
 
 
 def build_report(source: Path, output: Path | None = None, *, latest: bool = False,
-                 slices: int = 3, metrics_only: bool = False) -> Path:
+                 slices: int = 3, metrics_only: bool = False, interactive: bool = False) -> Path:
     if type(slices) is not int or not 1 <= slices <= 12:
         raise ValueError("--slices doit être compris entre 1 et 12.")
+    if interactive and metrics_only:
+        raise ValueError("--interactive et --metrics-only sont incompatibles.")
     source = resolve_source(source, latest)
     results, status = collect(source)
     # Vérifier la dépendance optionnelle avant de créer le dossier de rapport.
@@ -28,6 +30,29 @@ def build_report(source: Path, output: Path | None = None, *, latest: bool = Fal
             folder = output / f"run_{i:03d}" if campaign else output
             if campaign:
                 folder.mkdir()
+            if result.status == "completed" and result.meta.get("mode") == "automatic_independent_slices":
+                if interactive:
+                    raise ValueError("Le mode automatique par coupe n'a pas d'IDs : retirer --interactive.")
+                from .rapid import independent_page
+                body = independent_page(result, folder, slices, metrics_only)
+                if campaign:
+                    body = f'<p>{link("Retour a la campagne", "../index.html")}</p>' + body
+                write_page(folder / "index.html", result.name, body)
+                continue
+            if result.status == "completed" and result.meta.get("mode") == "automatic_z_tracking":
+                from .rapid import rapid_page
+                body = rapid_page(result, folder, slices, metrics_only)
+                if campaign:
+                    body = f'<p>{link("Retour a la campagne", "../index.html")}</p>' + body
+                write_page(folder / "index.html", result.name, body)
+                continue
+            if result.status == "completed" and result.meta.get("mode") == "experimental_cube_memory":
+                from .cubes import cube_page
+                body = cube_page(result, folder, slices, metrics_only)
+                if campaign:
+                    body = f'<p>{link("Retour a la campagne", "../index.html")}</p>' + body
+                write_page(folder / "index.html", result.name, body)
+                continue
             charts, previews, command = [], [], None
             if result.status == "completed":
                 charts = run_plots(result, folder)
@@ -36,6 +61,9 @@ def build_report(source: Path, output: Path | None = None, *, latest: bool = Fal
                     previews = create_previews(result, folder, indices)
                     command = napari_command(result, indices[0])
             body = detail_page(result, charts, previews, command, metrics_only)
+            if interactive and result.status == "completed":
+                from .interactive import interactive_section
+                body = interactive_section(result, folder) + body
             if campaign:
                 body = f'<p>{link("← Retour à la campagne", "../index.html")}</p>' + body
             write_page(folder / "index.html", result.name, body)

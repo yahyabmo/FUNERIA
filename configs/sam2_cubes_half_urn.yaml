@@ -1,0 +1,45 @@
+# Toute la largeur du TIFF 640 : initialisation Z=52, exploration jusqu'a Z=319.
+# 49 visites initiales puis 147 visites d'exploration (196 au total).
+# Calcul potentiellement tres long ; aucune limite de temps ni reprise automatique.
+manifest: examples/manifest_SP141_US2187_640.yaml
+output_dir: runs/cubes_half_urn
+seed: 0
+crop:
+  z: [52, 320]
+  y: [0, 640]
+  x: [0, 640]
+export_tiff: true
+preprocessing:
+  mode: percentile
+  percentiles: [1, 99]
+  sample_slices: 16
+  pixels_per_slice: 65536
+  seed: 0
+backend:
+  name: sam2
+  checkpoint: checkpoints/sam2.1_hiera_base_plus.pt
+  model_config: configs/sam2.1/sam2.1_hiera_b+.yaml
+  device: cuda
+  precision: float32
+  offload_state: true
+  cache_size: 2
+  prefetch_features: true
+  apply_postprocessing: false
+discovery:
+  grid_stride: 8
+  points_per_batch: 4
+  foreground_threshold: 60.0
+  min_area: 16
+  max_area_ratio: 0.5
+  pred_iou_thresh: 0.75
+cubes:
+  size: [128, 128, 128]
+  overlap: [32, 32, 32]
+  axes: [z, y, x]
+  initialization: first_z_layer
+  anchor_stride: 16
+  max_candidates_per_cube: 2048
+  max_cubes: 196
+  match_iou: 0.5
+  min_overlap_voxels: 16
+  duplicate_overlap: 0.8

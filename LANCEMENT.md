@@ -9,6 +9,13 @@ Le projet se lance en ligne de commande ; il n'y a pas de serveur web à démarr
 Toutes les commandes ci-dessous sont à exécuter depuis la racine `Funeria_V2`.
 Les exemples multilignes utilisent la syntaxe Bash, adaptée à Linux et WSL.
 
+**Environnement déjà installé ?** Utiliser directement
+`.venv/bin/python -m src.funeria.experiment --list`, puis
+`.venv/bin/python -m src.funeria.experiment guided_masks` (ou un autre profil).
+Cela prépare, calcule et génère le HTML. Ajouter `--plan` pour vérifier sans calcul.
+Le [guide court des expériences](docs/EXPERIMENTS.md) remplace les enchaînements
+manuels pour l'usage courant ; les commandes élémentaires restent compatibles.
+
 ## 1. Préparer l'environnement Python
 
 Pour créer **l'environnement Napari séparé** ou **l'environnement de développement

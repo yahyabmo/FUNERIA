@@ -6,7 +6,7 @@ source:
   # Le crop/prompts du manifeste ne sont plus à modifier manuellement pour chaque run.
   manifest: examples/manifest_SP141_US2187_inference.yaml
   # Facultatif si le manifeste contient déjà annotation. Requis pour GT si annotation=null.
-  mask: data/SP141_US2187_masks.tif
+  mask: ../data/SP141_US2187_masks_640_uint16.tif
   mask_axes: null        # Hérite de l'annotation, sinon de l'image : même grille déclarée.
   mask_series: null      # Hérite de l'annotation, sinon de l'image.
 

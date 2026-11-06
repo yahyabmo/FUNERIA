@@ -1,6 +1,5 @@
 # Meme grille reduite que le pipeline historique ; pas le TIFF natif de la V2.
-# QYX dans l'en-tete TIFF est interprete spatialement comme ZYX, selon le
-# pretraitement historique documente par SP141_US2187_image_640.json.
+# Le fichier deplace conserve son nom historique mais contient bien une grille 640^3.
 schema_version: 1
 episode_id: SP141_US2187_full_640_development
 specimen_id: SP141_US2187
@@ -9,7 +8,7 @@ split: development
 spacing_zyx: null
 unit: null
 image:
-  path: ../../FUNERIA/data/SP141_US2187_image_640.tif
+  path: ../../data/SP141_US2187_dataset_initial.tif
   axes: ZYX
   shape_zyx: [640, 640, 640]
   series: 0

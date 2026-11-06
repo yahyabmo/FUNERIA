@@ -26,12 +26,13 @@ funeria-demo = "funeria.demo:main"
 funeria-evaluate = "funeria.evaluate:main"
 funeria-analytics = "funeria.analytics:main"
 funeria-visualize = "funeria.visualize:main"
+funeria-experiment = "funeria.experiment:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-funeria = ["conf/*.yaml", "conf/backend/*.yaml"]
+funeria = ["conf/*.yaml", "conf/backend/*.yaml", "reports/*.js"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

@@ -1,0 +1,5 @@
+# Meme moteur et memes parametres que rapid_discovery --config configs/sam2_rapid_demo.yaml.
+# Propositions automatiques non validees anatomiquement ; verifier --plan avant de lancer.
+extends: _common.yaml
+workflow: rapid
+engine_config: configs/sam2_rapid_demo.yaml

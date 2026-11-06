@@ -1,0 +1,8 @@
+# Les six cas historiques, avec generation du rapport de campagne.
+extends: ../experiment.yaml
+sweep:
+  region.depth: [4, 12, 80]
+  objects.count: [4, 12]
+report:
+  enabled: true
+  slices: 6

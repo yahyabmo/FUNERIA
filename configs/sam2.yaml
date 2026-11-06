@@ -25,4 +25,5 @@ backend:
   precision: float32
   offload_state: true
   cache_size: 2
+  prefetch_features: true
   apply_postprocessing: false

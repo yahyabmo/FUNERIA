@@ -1,21 +1,22 @@
-# Episode de developpement : trois cibles presentes sur la coupe 320.
-# Placer dans Funeria_V2/examples/ ; les chemins sont relatifs a ce fichier.
+# Source d'experiences sur la grille reduite 640^3.
+# Les chemins sont relatifs a ce fichier.
+# Le lanceur regenere crop, prompts et cibles en mode gt_points/gt_boxes.
 # Les valeurs relevees ne prouvent pas qu'un label = un os anatomique entier.
 # Conventions a valider : 0 = fond ; labels positifs = regions osseuses annotees.
 # exhaustive: true suppose une reference valide sur tout le crop pour les cibles.
 # Ce fichier n'etablit pas l'exhaustivite, l'alignement ni l'espacement physique.
 schema_version: 1
-episode_id: SP141_US2187_z300_340_3objects_dev
+episode_id: SP141_US2187_640_source_dev
 specimen_id: SP141_US2187  # Identifiant de travail repris du nom de fichier.
-volume_id: SP141_US2187_dataset_initial
+volume_id: SP141_US2187_image_640
 split: development
 spacing_zyx: null
 unit: null
 
 image:
-  path: ../data/SP141_US2187_dataset_initial.tif
-  axes: ZYX  # Interpretation spatiale de l'axe T du TIFF, reprise du manifeste.
-  shape_zyx: [1707, 1722, 1816]
+  path: ../../data/SP141_US2187_dataset_initial.tif
+  axes: ZYX
+  shape_zyx: [640, 640, 640]
   series: 0
 
 crop:
@@ -26,25 +27,23 @@ anchor_z: 320
 prompts: prompts_SP141_US2187_z320_3objects.json
 
 annotation:
-  path: ../data/SP141_US2187_masks.tif
+  path: ../../data/SP141_US2187_masks_640_uint16.tif
   axes: ZYX
-  shape_zyx: [1707, 1722, 1816]
+  shape_zyx: [640, 640, 640]
   series: 0
   exhaustive: true  # A utiliser uniquement apres validation de la reference.
   task: prompted
   labels:
-    # Schema observe DANS CE CROP ; a recalculer si la region change.
+    # Schema historique natif ; recalcule par le lanceur en label_policy=positive.
     foreground: [8, 15, 20, 110, 221]
     background: [0]
     ignore: []
   object_labels:
-    # object_id du prompt -> valeur(s) correspondante(s) dans le masque.
+    # Correspondances historiques natives ; regenerees pour les prompts GT.
     20: [20]
     110: [110]
     221: [221]
 
-# 8 et 15 existent dans le crop mais sont absents de la coupe 320.
-# Ils restent des annotations connues, mais pas des cibles de cet episode.
-# Ne pas les placer dans ignore : un debordement sur ces regions doit etre compte.
-# Les prompts sont generes a partir du support z=320, origine simulated_from_gt.
-# Le score principal est query : les 39 coupes autres que le support z=320.
+# Les prompts historiques natifs ne sont pas adaptes a la grille reduite.
+# Utiliser ce manifeste avec le lanceur en mode GT, pas en mode existing.
+# Les prompts et le schema d'evaluation sont alors regeneres pour chaque crop.

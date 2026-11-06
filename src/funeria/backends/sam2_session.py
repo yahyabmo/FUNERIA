@@ -2,7 +2,7 @@
 from contextlib import ExitStack
 import numpy as np
 from ..contracts import PredictionFrame, Prompt
-from .sam2_state import init_from_frames
+from .sam2_state import clear_state, init_from_frames
 from .tensor_frames import TensorFrames
 from .torch_context import inference_context
 
@@ -20,8 +20,11 @@ class Sam2Session:
             self.images = TensorFrames(self.frames, b.predictor.image_size,
                                       (.485, .456, .406), (.229, .224, .225), b.cache_size)
             self.stack.callback(self.images.clear)
-            self.state = init_from_frames(b.predictor, self.images, *self.frames.shape[1:], b.offload_state)
-            self.stack.callback(self.state.clear)
+            height, width = self.frames.shape[1:]
+            self.state = init_from_frames(b.predictor, self.images, height, width, b.offload_state,
+                                          prefetch_features=b.prefetch_features,
+                                          feature_stream=b.feature_stream())
+            self.stack.callback(clear_state, self.state)
             return self
         except BaseException:
             self.stack.close()
@@ -43,6 +46,8 @@ class Sam2Session:
         # SAM2 ignore start=0 en sens inverse. Rejouer 1->0 seulement à ce bord.
         actual_start = 1 if reverse and start == 0 and len(self.frames) > 1 else start
         actual_reverse = reverse and actual_start > 0
+        if self.backend.prefetch_features:
+            self.state["cached_features"].reverse = actual_reverse
         stream = self.backend.predictor.propagate_in_video(
             self.state, start_frame_idx=actual_start,
             max_frame_num_to_track=abs(end-actual_start), reverse=actual_reverse)

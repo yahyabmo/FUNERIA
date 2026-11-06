@@ -15,6 +15,26 @@ def demo(tmp_path):
 
 
 @pytest.fixture
+def unified_campaign(tmp_path, monkeypatch):
+    import yaml
+    from funeria.experiments.campaign import run_campaign
+    from funeria.experiments.config import normalize
+    from funeria.experiments.variants import expand
+
+    def launch(workflow, engine, runner):
+        path = tmp_path / "native_engine.yaml"
+        path.write_text(yaml.safe_dump(engine))
+        cfg = normalize({"workflow": workflow, "engine_config": str(path),
+                         "output": {"root": str(tmp_path / "campaigns")},
+                         "report": {"enabled": True, "slices": 2}})
+        monkeypatch.setattr("funeria.experiments.campaign.run_inference",
+                            lambda directory, cwd: runner(read_document(directory / "inputs/config.yaml")))
+        return run_campaign(expand(cfg), tmp_path)
+
+    return launch
+
+
+@pytest.fixture
 def temporal_scene(tmp_path):
     import numpy as np
     import tifffile

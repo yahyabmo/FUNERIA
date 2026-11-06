@@ -84,3 +84,17 @@ def test_tensor_cache_bounded():
     frames[1];frames[2]
     assert len(frames.cache)==2 and 0 not in frames.cache
     torch.testing.assert_close(a, torch.full_like(a,(128/255-.5)/.5))
+
+
+def test_cuda_prefetch_is_explicitly_inactive_on_cpu():
+    with pytest.warns(RuntimeWarning, match="inactif sur CPU"):
+        backend = Sam2Backend("unused", "unused", device="cpu", predictor=FakeSAM2(),
+                              prefetch_features=True)
+    assert backend.describe()["prefetch_features"] is False
+    assert [frame.index for frame in backend.propagate(Frames(), [prompt()], 1, False)] == [1, 2]
+
+
+@pytest.mark.parametrize("value", ["true", 1, None])
+def test_cuda_prefetch_requires_a_boolean(value):
+    with pytest.raises(ValueError, match="prefetch_features"):
+        Sam2Backend("unused", "unused", predictor=FakeSAM2(), prefetch_features=value)

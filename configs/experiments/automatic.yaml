@@ -1,0 +1,5 @@
+# Meme union par coupe que automatic --config configs/sam2_automatic_640.yaml.
+# Pas d'identites persistantes ni de visualiseur par ID.
+extends: _common.yaml
+workflow: automatic
+engine_config: configs/sam2_automatic_640.yaml

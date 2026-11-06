@@ -4,12 +4,17 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+from ..io.json_utils import read_document
 
 
 def run_inference(directory: Path, cwd: Path) -> None:
+    from .preparation import MODULES
+    workflow = read_document(directory / "plan.json").get("workflow", "guided")
+    module = MODULES[workflow]
+    filename = "predict.yaml" if workflow == "guided" else "config.yaml"
     package = __package__.rsplit(".", 1)[0]
-    command = [sys.executable, "-u", "-m", f"{package}.predict",
-               "--config", str((directory / "inputs/predict.yaml").resolve())]
+    command = [sys.executable, "-u", "-m", f"{package}.{module}",
+               "--config", str((directory / "inputs" / filename).resolve())]
     print("  Lancement du moteur d'inférence...", flush=True)
     env = dict(os.environ)
     env["PYTHONUNBUFFERED"] = "1"

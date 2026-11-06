@@ -24,14 +24,20 @@ def error_colors(pred, truth, valid):
 
 
 def verify_grid(meta: dict, snapshot: dict, crop: Crop):
-    if (meta["episode_id"] != snapshot["episode_id"] or meta["volume_id"] != snapshot["volume_id"]
-            or crop != Crop.from_dict(snapshot["crop"])
+    cube_mode = meta.get("mode") in ("experimental_cube_memory", "automatic_z_tracking",
+                                    "automatic_independent_slices")
+    source_crop = Crop.from_dict(snapshot["crop"])
+    crop_matches = (all(getattr(crop, axis)[0] >= getattr(source_crop, axis)[0]
+                        and getattr(crop, axis)[1] <= getattr(source_crop, axis)[1]
+                        for axis in "zyx") if cube_mode else crop == source_crop)
+    if ((not cube_mode and meta["episode_id"] != snapshot["episode_id"])
+            or meta["volume_id"] != snapshot["volume_id"] or not crop_matches
             or tuple(meta["source_shape_zyx"]) != tuple(snapshot["image"]["shape_zyx"])
             or tuple(meta["shape_zyx"]) != crop.shape):
         raise ValueError("Aperçu refusé : métadonnées de prédiction et manifeste non alignés.")
 
 
-def create_previews(result: Result, folder: Path, indices: list[int]) -> list[tuple[str, str]]:
+def preview_source(result: Result):
     root = result.root
     snapshot = read_document(root / "manifest_snapshot.json")
     provenance = read_document(root / "provenance.json")["files"]
@@ -45,6 +51,12 @@ def create_previews(result: Result, folder: Path, indices: list[int]) -> list[tu
         raise ValueError("L'image a changé depuis l'inférence. Utiliser --metrics-only ou vérifier les données sources.")
     window = read_document(root / "preprocessing.json")
     transform = IntensityWindow(window["lower"], window["upper"])
+    return snapshot, base, crop, spec, transform
+
+
+def create_previews(result: Result, folder: Path, indices: list[int]) -> list[tuple[str, str]]:
+    root = result.root
+    snapshot, base, crop, spec, transform = preview_source(result)
     ann = snapshot.get("annotation")
     generated = []
     with ExitStack() as stack:

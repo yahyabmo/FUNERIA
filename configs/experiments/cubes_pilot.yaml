@@ -1,0 +1,4 @@
+# Reprise exacte du pilote de trois cubes, pas de changement du vote XYZ.
+extends: _common.yaml
+workflow: cubes
+engine_config: configs/sam2_cubes_pilot.yaml

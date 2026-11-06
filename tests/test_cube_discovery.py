@@ -75,6 +75,19 @@ def cube_case(tmp_path, monkeypatch):
     return config, raw
 
 
+def test_unified_cubes_preserve_native_masks_and_visits(cube_case, unified_campaign):
+    pytest.importorskip("matplotlib")
+    config, _ = cube_case
+    original = cube_discovery.run(config)
+    campaign = unified_campaign("cubes", config, cube_discovery.run)
+    current = campaign / "000_case_000/run"
+    for name in ("union.npy", "instances.npy", "coverage.npy"):
+        np.testing.assert_array_equal(np.load(original / "predictions" / name),
+                                      np.load(current / "predictions" / name))
+    assert read_document(original / "cube_plan.json") == read_document(current / "cube_plan.json")
+    assert (campaign / "report/run_000/viewer.html").is_file()
+
+
 def test_end_to_end_multiaxis_discovery_preserves_ids_and_geometry(cube_case):
     config, raw = cube_case
     out = cube_discovery.run(config)
@@ -234,3 +247,180 @@ def test_check_only_has_no_model_or_output_side_effects(cube_case, monkeypatch, 
     assert "8 cubes" in capsys.readouterr().out
     assert len(SyntheticBackend.instances) == before
     assert not Path(config["output_dir"]).exists()
+
+
+def test_first_z_only_initializes_first_slice_then_discovers_in_next_cube(cube_case, monkeypatch):
+    config, raw = cube_case
+    config["crop"] = {"z": [2, 9], "y": [2, 12], "x": [3, 19]}
+    config["cubes"]["initialization"] = "first_z"
+    episode, region, options, cubes = cube_discovery.plan(config)
+    calls = []
+    with ObjectMemory(Path(config["output_dir"]) / "predictions", region, options) as memory:
+        explorer = CubeExplorer(memory, SyntheticBackend(), IntensityWindow(0, 255), options, 60)
+        discover = explorer._discover
+
+        def capture(rgb, plane, labels):
+            calls.append(plane.copy())
+            return discover(rgb, plane, labels)
+
+        monkeypatch.setattr(explorer, "_discover", capture)
+        with cube_discovery.TiffVolume(episode.image) as reader:
+            explorer.process(reader, cubes[0], 0)
+            assert len(calls) == 1
+            np.testing.assert_array_equal(calls[0], raw[2, 2:10, 3:13])
+            assert len(memory.objects) == 1
+            explorer.process(reader, cubes[1], 1)
+            assert len(calls) > 2
+            assert len(memory.objects) == 2
+            assert memory.objects[1]["cubes"] == [0, 1]
+            assert memory.objects[2]["cubes"] == [1]
+
+
+def test_cube_report_initial_tracking_and_new_ids_without_gt(cube_case):
+    pytest.importorskip("matplotlib")
+    from funeria.reports.build import build_report
+    config, _ = cube_case
+    config["crop"] = {"z": [2, 9], "y": [2, 12], "x": [3, 19]}
+    config["cubes"]["initialization"] = "first_z"
+    out = cube_discovery.run(config)
+    before = {p: p.read_bytes() for p in (out / "predictions").iterdir()}
+    report = build_report(out, out.parent / "report", slices=4)
+    html = report.read_text()
+    for expected in ("first_z", "Premier cube", "Nouveaux IDs dans les cubes suivants",
+                     "IDs initiaux reobserves", "Nouveaux IDs reobserves", "Plan de decouverte", "Z=2",
+                     "Pas de score de qualite", "Napari"):
+        assert expected in html
+    assert (report.parent / "slice_z2.png").is_file()
+    assert len(list(report.parent.glob("slice_z*.png"))) == 4
+    assert (report.parent / "cube_progress.png").is_file()
+    assert (report.parent / "cube_presence.png").is_file()
+    assert (report.parent / "viewer.html").is_file()
+    assert len(list((report.parent / "viewer_assets").glob("image_*.png"))) == 7
+    assert all(p.read_bytes() == data for p, data in before.items())
+    assert read_document(report.parent / "report_status.json")["status"] == "completed"
+    assert not (Path(config["manifest"]).parent / "missing_labels.tif").exists()
+
+
+def test_cube_report_metrics_only_does_not_open_image_or_masks(cube_case):
+    pytest.importorskip("matplotlib")
+    from funeria.reports.build import build_report
+    config, _ = cube_case
+    out = cube_discovery.run(config)
+    (out.parent / "image.tif").unlink()
+    for name in ("instances", "union", "coverage"):
+        (out / "predictions" / f"{name}.npy").unlink()
+    report = build_report(out, out.parent / "report", metrics_only=True)
+    assert "TIFF et masques non ouverts" in report.read_text()
+    assert not list(report.parent.glob("slice_z*.png"))
+    assert not (report.parent / "cube_presence.png").exists()
+    assert not (report.parent / "viewer.html").exists()
+
+
+def test_cube_report_empty_initial_cohort_cannot_claim_initial_tracking(cube_case):
+    pytest.importorskip("matplotlib")
+    from funeria.reports.build import build_report
+    config, _ = cube_case
+    config["cubes"]["initialization"] = "first_z"
+    out = cube_discovery.run(config)
+    report = build_report(out, out.parent / "report", metrics_only=True)
+    html = report.read_text()
+    assert "Aucune detection retenue dans le premier cube" in html
+    assert "n&#x27;est pas mesurable pour ce run" in html
+
+
+@pytest.mark.parametrize("broken", ["registry", "grid", "coverage", "instances"])
+def test_cube_report_rejects_inconsistent_results(cube_case, broken):
+    pytest.importorskip("matplotlib")
+    from funeria.io.json_utils import write_json
+    from funeria.reports.build import build_report
+    config, _ = cube_case
+    out = cube_discovery.run(config)
+    if broken in ("registry", "grid"):
+        path = out / "predictions" / ("objects.json" if broken == "registry" else "metadata.json")
+        document = read_document(path)
+        if broken == "registry":
+            document["objects"].pop()
+        else:
+            document["crop_bounds"]["z"] = [0, 8]
+        write_json(path, document)
+    else:
+        array = np.load(out / "predictions" / f"{broken}.npy", mmap_mode="r+")
+        array[0, 0, 0] = 0 if broken == "coverage" else 999
+        array.flush()
+        array._mmap.close()
+    with pytest.raises(ValueError):
+        build_report(out, out.parent / "report", slices=3)
+    assert read_document(out.parent / "report/report_status.json")["status"] == "failed"
+
+
+def test_whole_first_layer_initialization_then_discovery_inside_first_slab(cube_case, monkeypatch):
+    import json
+    from funeria.cubes.geometry import initialization_count
+    config, raw = cube_case
+    config["crop"] = {"z": [2, 9], "y": [2, 12], "x": [3, 19]}
+    config["cubes"]["initialization"] = "first_z_layer"
+    episode, region, options, cubes = cube_discovery.plan(config)
+    count = initialization_count(region, options)
+    assert count == 4 and len(cubes) == 12
+    calls = []
+    with ObjectMemory(Path(config["output_dir"]) / "predictions", region, options) as memory:
+        explorer = CubeExplorer(memory, SyntheticBackend(), IntensityWindow(0, 255), options, 60)
+        discover = explorer._discover
+
+        def capture(rgb, plane, labels):
+            calls.append(plane.copy())
+            return discover(rgb, plane, labels)
+
+        monkeypatch.setattr(explorer, "_discover", capture)
+        with cube_discovery.TiffVolume(episode.image) as reader:
+            for index, cube in enumerate(cubes[:count]):
+                explorer.process(reader, cube, index)
+                assert len(calls) == index + 1
+                np.testing.assert_array_equal(calls[-1], raw[2, slice(*cube.y), slice(*cube.x)])
+            assert len(memory.objects) == 1
+            assert np.all(memory.instances[3:6, 7:9, 10:15] == 0)
+            for index, cube in enumerate(cubes[count:], count):
+                explorer.process(reader, cube, index)
+            assert len(memory.objects) == 2
+            np.testing.assert_array_equal(memory.instances > 0, raw[2:9, 2:12, 3:19] > 0)
+        events = [json.loads(line) for line in (memory.path / "observations.jsonl").read_text().splitlines()]
+        births = [event for event in events if event["decision"] == "new"]
+        assert [event["source"]["phase"] for event in births] == ["initialization", "exploration"]
+        assert births[1]["cube"] < 2 * count
+        assert births[1]["cube"] >= count
+    config["cubes"]["max_cubes"] = 8
+    with pytest.raises(ValueError, match="max_cubes"):
+        cube_discovery.plan(config)
+
+
+def test_first_layer_report_and_viewer_preserve_full_context_pixels_and_cohorts(cube_case):
+    import json
+    import re
+    from PIL import Image
+    pytest.importorskip("matplotlib")
+    from funeria.reports.build import build_report
+    config, raw = cube_case
+    config["crop"] = {"z": [2, 9], "y": [2, 12], "x": [3, 19]}
+    config["cubes"]["initialization"] = "first_z_layer"
+    out = cube_discovery.run(config)
+    report = build_report(out, out.parent / "report", slices=2)
+    html = report.read_text()
+    assert "IDs de la couche initiale" in html
+    assert "Nouveaux IDs pendant l&#x27;exploration" in html
+    viewer = (report.parent / "viewer.html").read_text()
+    match = re.search(r'id="viewer-data">(.*?)</script>', viewer)
+    assert match is not None
+    data = json.loads(match.group(1))
+    assert [frame["z"] for frame in data["frames"]] == list(range(2, 9))
+    assert (data["height"], data["width"]) == raw.shape[1:]
+    labels = np.load(out / "predictions/instances.npy")
+    for local, frame in enumerate(data["frames"]):
+        with Image.open(report.parent / frame["image"]) as image:
+            np.testing.assert_array_equal(np.asarray(image), IntensityWindow(0, 255).rgb(raw[frame["z"]]))
+        with Image.open(report.parent / frame["cohorts"]) as image:
+            rgba = np.asarray(image)
+            np.testing.assert_array_equal(rgba[..., 3] > 0, labels[local] > 0)
+            assert np.all(rgba[labels[local] == 1, :3] == (48, 213, 135))
+            assert np.all(rgba[labels[local] == 2, :3] == (255, 153, 38))
+        expected = set(int(oid) for oid in np.unique(labels[local]) if oid)
+        assert set(frame["initial"] + frame["new"]) == expected

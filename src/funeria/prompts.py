@@ -7,8 +7,8 @@ from .io.json_utils import read_document
 from .io.manifest import resolve_path
 
 
-def load_prompts(episode: Episode, *, scheduled: bool = False) -> list[Prompt]:
-    data = read_document(episode.prompts_path)
+def load_prompts(episode: Episode, *, scheduled: bool = False, document: dict | None = None) -> list[Prompt]:
+    data = read_document(episode.prompts_path) if document is None else document
     version = data.get("schema_version")
     if data.get("coordinates") != "input_tiff_pixels_xy" or version not in ((1, 2) if scheduled else (1,)):
         raise ValueError("Prompts attendus en input_tiff_pixels_xy ; schema_version=2 exige protocol.enabled.")

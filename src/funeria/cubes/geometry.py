@@ -19,6 +19,7 @@ class CubeOptions:
     match_iou: float = 0.5
     min_overlap_voxels: int = 16
     duplicate_overlap: float = 0.8
+    initialization: str = "all_anchors"
 
     def __post_init__(self):
         if len(self.size) != 3 or len(self.overlap) != 3:
@@ -31,6 +32,10 @@ class CubeOptions:
         if not self.axes or len(set(self.axes)) != len(self.axes) or any(
                 axis not in ("z", "y", "x") for axis in self.axes):
             raise ValueError("axes : sous-ensemble non vide et sans doublon de [z, y, x].")
+        if self.initialization not in ("all_anchors", "first_z", "first_z_layer"):
+            raise ValueError("initialization doit etre all_anchors, first_z ou first_z_layer.")
+        if self.initialization != "all_anchors" and "z" not in self.axes:
+            raise ValueError("L'initialisation sur la premiere couche exige l'axe z.")
         for name in ("anchor_stride", "max_candidates_per_cube", "max_cubes", "min_overlap_voxels"):
             if type(getattr(self, name)) is not int or getattr(self, name) < 1:
                 raise ValueError(f"{name} doit être un entier strictement positif.")
@@ -52,10 +57,20 @@ def _starts(bounds: tuple[int, int], size: int, overlap: int) -> list[int]:
     return values
 
 
+def initialization_count(region: Crop, options: CubeOptions) -> int:
+    if options.initialization != "first_z_layer":
+        return int(options.initialization == "first_z")
+    return len(_starts(region.y, options.size[1], options.overlap[1])) * len(
+        _starts(region.x, options.size[2], options.overlap[2]))
+
+
 def iter_cubes(region: Crop, options: CubeOptions) -> Iterator[Crop]:
     starts = [_starts(getattr(region, axis), size, overlap)
               for axis, size, overlap in zip("zyx", options.size, options.overlap)]
-    for origin in product(*starts):
+    # Initialiser tout XY avant toute decouverte profonde, puis revisiter aussi
+    # le premier etage pour ne pas manquer les objets apparus apres sa coupe Z0.
+    z_visits = ([starts[0][0]] if options.initialization == "first_z_layer" else []) + starts[0]
+    for origin in product(z_visits, *starts[1:]):
         yield Crop(*((start, min(start + size, getattr(region, axis)[1]))
                      for axis, start, size in zip("zyx", origin, options.size)))
 

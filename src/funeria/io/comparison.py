@@ -1,14 +1,15 @@
 """Lecture mappée et alignement explicite des couches à comparer dans Napari."""
 from __future__ import annotations
 from contextlib import ExitStack
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 import numpy as np
 import tifffile
 from ..contracts import VolumeSpec
 from ..geometry import Crop
 from .json_utils import read_document
-from .manifest import load_episode
+from .manifest import load_episode, volume_spec
+from ..prompts import load_prompts
 
 
 @dataclass
@@ -16,6 +17,48 @@ class Comparison:
     image: np.ndarray
     predictions: list[tuple[str, np.ndarray]]
     crop: Crop
+    run: Path | None = None
+
+
+def run_directory(path: Path) -> Path:
+    path = path.resolve()
+    if not path.exists():
+        raise FileNotFoundError(f"Résultat absent : {path}.")
+    folder = path if path.is_dir() else path.parent
+    root = folder.parent if folder.name == "predictions" else folder
+    if not (root / "run_status.json").is_file() or read_document(root / "run_status.json")["status"] != "completed":
+        raise ValueError(f"Run terminé requis : {root}.")
+    return root
+
+
+def recorded_overlays(root: Path):
+    meta = read_document(root / "predictions/metadata.json")
+    region = Crop.from_dict(meta["crop_bounds"])
+    snapshot = root / "prompts_snapshot.json"
+    if snapshot.is_file():
+        provenance = read_document(root / "provenance.json")["files"]
+        episode = replace(load_episode(root / "manifest_snapshot.json"),
+                          prompts_path=Path(provenance["prompts"]["path"]))
+        if episode.crop != region or episode.image.shape_zyx != tuple(meta["source_shape_zyx"]):
+            raise ValueError("Supports et prédictions hors de la même grille.")
+        prompts = load_prompts(episode, scheduled=True, document=read_document(snapshot))
+    else:
+        prompts = []
+    plan = root / "cube_plan.json"
+    cubes = [Crop.from_dict(item["crop_bounds"]) for item in read_document(plan)["cubes"]] if plan.is_file() else []
+    for cube in cubes:
+        if any(getattr(cube, a)[0] < getattr(region, a)[0] or getattr(cube, a)[1] > getattr(region, a)[1]
+               for a in "zyx"):
+            raise ValueError("Cube archivé hors de la région prédite.")
+    if cubes:
+        print(f"Pavage archivé : {len(cubes)} visites ; contours des cubes actifs sur la coupe Z.")
+    else:
+        print("Aucun pavage de cubes dans cette run. Aucune grille fictive ne sera affichée.")
+    if not prompts:
+        print("Pas de prompts archivés : les points de grille automatiques ne sont pas reconstruits.")
+    else:
+        print(f"{len(prompts)} supports archivés ; Z={sorted({p.z + episode.crop.z[0] for p in prompts})}.")
+    return prompts, cubes
 
 
 def _open_array(path: Path, stack: ExitStack) -> np.ndarray:
@@ -88,16 +131,30 @@ def _prediction(path: Path, shape: tuple[int, ...], volume_id: str | None,
 
 def load_comparison(stack: ExitStack, predictions: list[tuple[str, Path]], *,
                     manifest: Path | None = None, image: Path | None = None,
-                    axes: str = "ZYX") -> Comparison:
+                    axes: str = "ZYX", run: Path | None = None) -> Comparison:
     if not predictions:
         raise ValueError("Au moins une prédiction est requise.")
     names = [name for name, _ in predictions]
     if any(not name.strip() for name in names) or len(set(names)) != len(names):
         raise ValueError("Les noms de prédictions doivent être non vides et distincts.")
-    if (manifest is None) == (image is None):
-        raise ValueError("Fournir soit un manifeste, soit une image source.")
+    if sum(value is not None for value in (manifest, image, run)) != 1:
+        raise ValueError("Fournir soit une run, soit un manifeste, soit une image source.")
     volume_id = None
-    if manifest is not None:
+    if run is not None:
+        run = run_directory(run)
+        snapshot = read_document(run / "manifest_snapshot.json")
+        provenance = read_document(run / "provenance.json")["files"]
+        spec = volume_spec(snapshot["image"], Path(provenance["manifest"]["path"]).parent)
+        source_crop = Crop.from_dict(snapshot["crop"])
+        volume_id = snapshot["volume_id"]
+        recorded = provenance["image"]
+        stat = spec.path.stat()
+        if stat.st_size != recorded["size_bytes"] or stat.st_mtime_ns != recorded["mtime_ns"]:
+            raise ValueError("L'image a changé depuis cette run.")
+        if spec.series != 0:
+            raise ValueError("La visualisation prend en charge la série TIFF 0 uniquement.")
+        source = _open_array(spec.path, stack)
+    elif manifest is not None:
         episode = load_episode(manifest)
         spec, source_crop, volume_id = episode.image, episode.crop, episode.volume_id
         if spec.series != 0:
@@ -134,7 +191,7 @@ def load_comparison(stack: ExitStack, predictions: list[tuple[str, Path]], *,
         if data.dtype.kind == "i" and any((plane < 0).any() for plane in data):
             raise ValueError(f"Labels négatifs non pris en charge : {name}.")
         aligned.append((name, data))
-    return Comparison(source[common.slices], aligned, common)
+    return Comparison(source[common.slices], aligned, common, run)
 
 
 def disagreement(first: np.ndarray, second: np.ndarray) -> np.ndarray:

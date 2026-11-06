@@ -1,0 +1,19 @@
+# Controle client : 1 region a Z=52, 13 ajouts GT a Z=80 sur les donnees actuelles.
+# Les masques sont fournis par la reference : ce n'est pas de la decouverte automatique.
+extends: _common.yaml
+workflow: guided_masks
+source:
+  manifest: examples/manifest_SP141_US2187_inference.yaml
+engine_config: configs/sam2.yaml
+region:
+  mode: bounds
+  z_bounds: [52, 320]
+mask_supports:
+  z: [52, 80]
+  min_area: 50
+  max_objects: 16
+limits:
+  max_output_gb: 20.0
+report:
+  interactive: true
+  slices: 12

@@ -26,10 +26,19 @@ def run_campaign(variants: list[tuple[str, dict]], cwd: Path, directory: Path | 
     cfg0 = variants[0][1]
     if any(cfg["output"] != cfg0["output"] for _, cfg in variants):
         raise ValueError("Les runs d'une campagne doivent partager le réglage output.")
+    report = cfg0.get("report", {"enabled": False})
+    if any(cfg.get("report", {"enabled": False}) != report for _, cfg in variants):
+        raise ValueError("Les runs d'une campagne doivent partager le reglage report.")
+    render = report["enabled"] and any(cfg["action"] == "run" for _, cfg in variants)
+    if render:
+        from ..reports.plots import figure
+        figure().clear()
     if directory is None:
         root = absolute(cfg0["output"]["root"], cwd)
         custom = cfg0["output"]["name"]
         name = _safe_name(custom) if custom else datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S_%fZ_") + uuid4().hex[:6]
+        if not custom and cfg0.get("workflow", "guided") != "guided":
+            name = f"{cfg0['workflow']}_{name}"
         directory = root / name
         directory.mkdir(parents=True, exist_ok=False)
     else:
@@ -70,9 +79,14 @@ def run_campaign(variants: list[tuple[str, dict]], cwd: Path, directory: Path | 
             write_summary(directory, rows)
         final_status = "completed_with_errors" if any(r["status"] == "failed" for r in rows) else "completed"
         write_json(directory / "campaign_status.json", {"status": final_status, "finished": len(rows)})
-        return directory
     except BaseException:
         write_json(directory / "campaign_status.json", {"status": "failed", "finished": len(rows)})
         raise
     finally:
         lock.unlink(missing_ok=True)
+    if render:
+        from ..reports.build import build_report
+        path = build_report(directory, directory / "report", slices=report["slices"],
+                            interactive=report["interactive"])
+        print(f"Rapport HTML : {path}", flush=True)
+    return directory
