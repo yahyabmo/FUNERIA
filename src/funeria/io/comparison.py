@@ -55,7 +55,7 @@ def recorded_overlays(root: Path):
     else:
         print("Aucun pavage de cubes dans cette run. Aucune grille fictive ne sera affichée.")
     if not prompts:
-        print("Pas de prompts archivés : les points de grille automatiques ne sont pas reconstruits.")
+        print("Pas de prompts archivés. --grid propose une reconstruction distincte des supports enregistrés.")
     else:
         print(f"{len(prompts)} supports archivés ; Z={sorted({p.z + episode.crop.z[0] for p in prompts})}.")
     return prompts, cubes

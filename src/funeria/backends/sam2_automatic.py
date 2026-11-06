@@ -6,6 +6,16 @@ import numpy as np
 from .torch_context import inference_context
 
 
+def point_grid(shape: tuple[int, int], stride: int) -> np.ndarray:
+    if type(stride) is not int or stride < 1:
+        raise ValueError("Pas de grille entier positif requis.")
+    if len(shape) != 2 or any(type(size) is not int or size < 1 for size in shape):
+        raise ValueError("Grille de points : hauteur et largeur entieres positives requises.")
+    yy, xx = np.meshgrid(np.arange(stride // 2, shape[0], stride),
+                         np.arange(stride // 2, shape[1], stride), indexing="ij")
+    return np.column_stack((xx.ravel(), yy.ravel()))
+
+
 class Sam2AutomaticBackend:
     def __init__(self, checkpoint: str, model_config: str, device: str = "cuda",
                  precision: str = "float32", grid_stride: int = 32,
@@ -75,10 +85,7 @@ class Sam2AutomaticBackend:
         if rgb.dtype != np.uint8 or rgb.shape != (h, w, 3):
             raise ValueError("Image RGB8 sur la même grille que la coupe requise.")
         roi = raw > self.threshold
-        ys = np.arange(self.grid_stride // 2, h, self.grid_stride)
-        xs = np.arange(self.grid_stride // 2, w, self.grid_stride)
-        xx, yy = np.meshgrid(xs, ys)
-        points = np.column_stack((xx.ravel(), yy.ravel()))
+        points = point_grid((h, w), self.grid_stride)
         points = points[roi[points[:, 1], points[:, 0]]]
         stats.update(points=len(points), proposals=0, kept_masks=0,
                      foreground_pixels=0, roi_pixels=int(roi.sum()))

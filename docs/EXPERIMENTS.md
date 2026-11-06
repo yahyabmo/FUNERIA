@@ -82,10 +82,38 @@ d'œil dans Napari :
 Le contrôle client est en pleine largeur : **aucun cube à afficher**. Ses supports
 GT sont à Z=52 et Z=80 ; à Z=104, les contours prédits ne sont plus des indications
 fournies au modèle. Aucune grille fictive ou liste de points automatiques non
-archivés n'est reconstruite. Le visualiseur ne relance ni ne corrige la segmentation.
+archivés n'est affichée implicitement. Le visualiseur ne relance ni ne corrige la segmentation.
 Conserver les fichiers de supports référencés par l'archive.
 Pour comparer plusieurs sources, l'ancienne syntaxe `--manifest/--image` avec
 plusieurs `--prediction NOM CHEMIN` reste disponible, ainsi que `--disagreement`.
+
+### Examiner la grille de découverte d'une run de cubes
+
+```bash
+.venv-napari/bin/python -m src.funeria.visualize \
+  runs/experiments/cubes_grille32_20261106_140926/000_case_000/run --grid --z 244
+```
+
+`--grid` implique les contours `--overlays` et ajoute deux couches indépendantes,
+activables avec l'œil :
+
+- **Grille XY (repere, toutes coupes)** : positions régulières à la coupe courante.
+  Cyan = intensité brute au-dessus du seuil ; rouge = position exclue par ce seuil.
+  **Ce repère ne signifie pas que SAM a reçu un prompt à chaque coupe.**
+- **Points soumis (reconstitues, plans Z)** : points admissibles uniquement sur
+  les plans de découverte retrouvés depuis la configuration et les observations.
+  Le vert ne signifie ni « os » ni « masque accepté par les autres filtres ».
+
+La grille réutilise le générateur du prédicteur, avec le décalage de chaque cube,
+sans chargement de SAM. En Z seul, les ancrages mémoire archivés permettent aussi
+de retrouver les plans de redécouverte supplémentaires. Les positions communes
+à plusieurs cubes ne sont dessinées qu'une fois ; le repère suit Z sans changer
+le choix de visibilité des couches.
+Pour une run multi-axes, seule la grille des coupes Z est affichée et la console
+signale que certains plans ajoutés par la mémoire peuvent ne pas être documentés.
+Cette reconstruction ne remplace pas un journal historique point-par-point :
+les scores et masques de toutes les propositions rejetées n'ont pas été archivés.
+Elle est refusée pour une run guidée sans cubes. Aucun résultat n'est réécrit.
 
 ## Modifier une expérience
 

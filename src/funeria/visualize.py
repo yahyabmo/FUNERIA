@@ -7,6 +7,7 @@ import numpy as np
 from .geometry import Crop
 from .io.json_utils import read_document
 from .io.comparison import Comparison, disagreement, load_comparison, recorded_overlays, run_directory
+from .visualize_grid import CubePointGrid, add_point_grid
 
 
 def rectangle(z, y, x):
@@ -57,7 +58,8 @@ def add_overlays(viewer, root: Path, overlays) -> None:
         update_cubes()
 
 
-def show(comparison: Comparison, *, z: int, differences: bool = False, overlays=None) -> None:
+def show(comparison: Comparison, *, z: int, differences: bool = False, overlays=None,
+         grid: CubePointGrid | None = None) -> None:
     if differences and len(comparison.predictions) != 2:
         raise ValueError("--disagreement exige exactement deux prédictions.")
     if not comparison.crop.z[0] <= z < comparison.crop.z[1]:
@@ -86,6 +88,8 @@ def show(comparison: Comparison, *, z: int, differences: bool = False, overlays=
         viewer.layers[0].contrast_limits = (window["lower"], window["upper"])
     viewer.dims.axis_labels = ("Z global (voxel)", "Y global (voxel)", "X global (voxel)")
     viewer.dims.set_point(0, z)
+    if grid is not None:
+        add_point_grid(viewer, grid)
     napari.run()
 
 
@@ -100,6 +104,8 @@ def main() -> None:
                         metavar=("NAME", "PATH"),
                         help="Nom et chemin : run V2, dossier predictions, TIFF ou NPY. Répétable.")
     parser.add_argument("--overlays", action="store_true", help="Couches activables : supports réels et cubes archivés.")
+    parser.add_argument("--grid", action="store_true",
+                        help="Grille XY activable par coupe et points soumis reconstitués ; implique --overlays.")
     parser.add_argument("--z", type=int, help="Coupe Z globale initiale ; milieu de la région sinon.")
     parser.add_argument("--disagreement", action="store_true",
                         help="Ajouter le désaccord binaire entre exactement deux prédictions.")
@@ -116,8 +122,8 @@ def main() -> None:
         args.prediction = [(root.name, str(path))]
     elif not args.prediction or (args.manifest is None and args.image is None):
         parser.error("Indiquer une run, ou --manifest/--image avec --prediction.")
-    if args.overlays and root is None:
-        parser.error("--overlays exige un chemin de run en premier argument.")
+    if (args.overlays or args.grid) and root is None:
+        parser.error("--overlays et --grid exigent un chemin de run en premier argument.")
     if args.manifest is not None and args.axes != "ZYX":
         parser.error("--axes concerne --image ; les axes du manifeste font référence.")
     if args.disagreement and len(args.prediction) != 2:
@@ -126,7 +132,8 @@ def main() -> None:
         comparison = load_comparison(
             stack, [(name, Path(path)) for name, path in args.prediction],
             manifest=args.manifest, image=args.image, axes=args.axes, run=root)
-        overlays = recorded_overlays(root) if args.overlays else None
+        overlays = recorded_overlays(root) if args.overlays or args.grid else None
+        grid = CubePointGrid(comparison) if args.grid else None
         crop = comparison.crop
         z = args.z if args.z is not None else (crop.z[0] + crop.z[1]) // 2
         if not crop.z[0] <= z < crop.z[1]:
@@ -137,7 +144,7 @@ def main() -> None:
             print(f"Désaccord : allocation RAM supplémentaire d'environ "
                   f"{comparison.image.size / 1e6:.1f} Mo à l'ouverture.")
         if not args.check_only:
-            show(comparison, z=z, differences=args.disagreement, overlays=overlays)
+            show(comparison, z=z, differences=args.disagreement, overlays=overlays, grid=grid)
 
 
 if __name__ == "__main__":
