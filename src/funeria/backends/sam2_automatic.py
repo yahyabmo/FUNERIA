@@ -94,7 +94,7 @@ class Sam2AutomaticBackend:
         max_area = int(h * w * self.max_area_ratio)
         try:
             with inference_context(self.device, self.precision):
-                self.predictor.set_image(rgb)
+                self.predictor.set_image(rgb if rgb.flags.writeable else rgb.copy())
                 for start in range(0, len(points), self.batch_size):
                     batch = points[start:start + self.batch_size].astype(np.float32)
                     masks, scores, _ = self.predictor.predict(

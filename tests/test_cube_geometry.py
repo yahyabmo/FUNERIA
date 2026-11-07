@@ -64,6 +64,9 @@ def test_seed_largest_plane_and_inverse_orientation():
     {"match_iou": float("nan")}, {"duplicate_overlap": 0},
     {"initialization": "unknown"}, {"initialization": "first_z", "axes": ("x",)},
     {"initialization": "first_z_layer", "axes": ("y", "x")},
+    {"discovery_period": 0}, {"discovery_period": True}, {"discovery_origin_z": -1},
+    {"discovery_period": 4, "initialization": "first_z"},
+    {"discovery_period": 4, "axes": ("x",)},
 ])
 def test_reject_invalid_or_unsafe_settings(settings):
     with pytest.raises(ValueError):
@@ -86,3 +89,14 @@ def test_first_layer_visits_all_xy_tiles_before_exploration_and_revisits_first_s
     assert covered.all()
     assert initialization_count(region, CubeOptions()) == 0
     assert initialization_count(region, CubeOptions(initialization="first_z")) == 1
+
+
+def test_rgb_cache_is_exact_immutable_and_scoped_to_frames():
+    raw = np.arange(120).reshape(4, 5, 6)
+    window = IntensityWindow(0, 119)
+    frames = CubeFrames(raw, "y", window)
+    first = frames[2]
+    assert frames[2] is first
+    assert not first.flags.writeable
+    np.testing.assert_array_equal(first, window.rgb(oriented(raw, "y")[2]))
+    assert CubeFrames(raw, "y", window)[2] is not first

@@ -6,6 +6,47 @@ from funeria.runner import run
 
 
 @pytest.mark.integration
+def test_real_sam2_cube_rgb_cache_preserves_exact_logits():
+    checkpoint = os.environ.get("FUNERIA_SAM2_CHECKPOINT")
+    if not checkpoint:
+        pytest.skip("FUNERIA_SAM2_CHECKPOINT absent : equivalence RGB SAM2 non executee")
+    import numpy as np
+    import torch
+    from funeria.backends.sam2_backend import Sam2Backend
+    from funeria.contracts import Prompt
+    from funeria.cubes.geometry import CubeFrames
+    from funeria.preprocessing import IntensityWindow
+
+    class UncachedFrames(CubeFrames):
+        def __getitem__(self, index):
+            return self.window.rgb(self.planes[index])
+
+    raw = np.zeros((3, 6, 8), np.uint16)
+    raw[:, 1:5, 2:7] = 100
+    window = IntensityWindow(0, 100)
+    backend = Sam2Backend(checkpoint, os.environ.get(
+        "FUNERIA_SAM2_CONFIG", "configs/sam2.1/sam2.1_hiera_b+.yaml"),
+        device=os.environ.get("FUNERIA_SAM2_DEVICE", "cuda"), precision="float32")
+    try:
+        for axis in ("z", "y", "x"):
+            cached = CubeFrames(raw, axis, window)
+            uncached = UncachedFrames(raw, axis, window)
+            anchor = len(cached) // 2
+            prompt = Prompt(1, anchor, "synthetic_mask", mask=cached.planes[anchor] > 60)
+            for reverse in (False, True):
+                torch.manual_seed(0)
+                reference = list(backend.propagate(uncached, [prompt], anchor, reverse))
+                torch.manual_seed(0)
+                actual = list(backend.propagate(cached, [prompt], anchor, reverse))
+                assert [(f.index, f.object_ids) for f in actual] == [
+                    (f.index, f.object_ids) for f in reference]
+                for expected, observed in zip(reference, actual):
+                    np.testing.assert_array_equal(observed.logits, expected.logits)
+    finally:
+        backend.close()
+
+
+@pytest.mark.integration
 def test_real_sam2_interactive_late_object_and_correction():
     checkpoint = os.environ.get("FUNERIA_SAM2_CHECKPOINT")
     if not checkpoint:

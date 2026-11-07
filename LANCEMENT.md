@@ -16,6 +16,14 @@ Cela prépare, calcule et génère le HTML. Ajouter `--plan` pour vérifier sans
 Le [guide court des expériences](docs/EXPERIMENTS.md) remplace les enchaînements
 manuels pour l'usage courant ; les commandes élémentaires restent compatibles.
 
+**Pilote os avec masque GT et découverte périodique :**
+suivre le [parcours dédié](docs/PROPAGATION.md#pilote-gt--propagation-xyz--découverte-périodique).
+La CLI `python -m funeria.cube_discovery` expose le crop, le plan/labels GT,
+la période D, les seuils SAM2 et la grille ; `--report` génère le visualiseur
+HTML avec points de découverte et repères de masques activables séparément.
+Le profil `cubes_gt_pilot` utilise les TIFF natifs locaux, pas les anciens
+exemples 640³. L'initialisation GT est signalée comme **oracle**.
+
 ## 1. Préparer l'environnement Python
 
 Pour créer **l'environnement Napari séparé** ou **l'environnement de développement

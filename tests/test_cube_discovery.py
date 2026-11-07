@@ -296,6 +296,157 @@ def test_check_only_has_no_model_or_output_side_effects(cube_case, monkeypatch, 
     assert not Path(config["output_dir"]).exists()
 
 
+def add_gt_support(config, raw, z=4, labels=None):
+    path = Path(config["manifest"]).parent / "support.tif"
+    tifffile.imwrite(path, raw, photometric="minisblack")
+    config["initial_masks"] = {"path": str(path), "axes": "ZYX", "shape_zyx": list(raw.shape),
+                               "z": z, "labels": labels or [100]}
+    config["cubes"].update(discovery_period=2, discovery_origin_z=z)
+
+
+def test_gt_support_and_global_periodic_discovery_with_xyz_vote(cube_case):
+    import json
+    config, raw = cube_case
+    add_gt_support(config, raw)
+    out = cube_discovery.run(config)
+    truth = raw[1:9, 2:12, 3:19]
+    labels = np.load(out / "predictions/instances.npy")
+    np.testing.assert_array_equal(labels > 0, truth > 0)
+    support = read_document(out / "gt_support.json")
+    assert support["z"] == 4 and support["labels"] == [100] and support["oracle"]
+    np.testing.assert_array_equal(np.load(out / "initial_masks.npy")[0], truth[3] == 100)
+    assert read_document(out / "predictions/metadata.json")["oracle_initialization"]
+    events = [json.loads(line) for line in (out / "predictions/observations.jsonl").read_text().splitlines()]
+    assert any(e["source"]["kind"] == "gt_mask" for e in events)
+    plan = read_document(out / "cube_plan.json")
+    for event in events:
+        if event["source"]["kind"] == "discovery":
+            source = event["source"]
+            cube = plan["cubes"][event["cube"]]["crop_bounds"]
+            assert source["axis"] == "z"
+            z = cube["z"][0] + source["anchor_local"]
+            assert z != 4 and (z - 4) % 2 == 0
+    assert len(SyntheticBackend.instances[-1].shapes) >= 3
+    stats = read_document(out / "performance.json")
+    assert stats["totals"]["propagated_frames"] > 0
+    assert stats["propagated_frames_per_second"] > 0
+    assert sum(c["candidates"] for c in stats["cubes"]) == stats["totals"]["candidates"]
+
+
+@pytest.mark.parametrize("update,message", [
+    ({"z": 0}, "crop"), ({"z": 8}, "premier etage"),
+    ({"labels": [999]}, "absents"), ({"labels": [100, 100]}, "distincts"),
+    ({"labels": [0]}, "positifs"), ({"shape_zyx": [1, 2, 3]}, "incompatibles"),
+])
+def test_invalid_gt_support_fails_before_model(cube_case, update, message):
+    config, raw = cube_case
+    add_gt_support(config, raw)
+    config["initial_masks"].update(update)
+    config["cubes"]["discovery_origin_z"] = config["initial_masks"]["z"]
+    before = len(SyntheticBackend.instances)
+    with pytest.raises(ValueError, match=message):
+        cube_discovery.run(config)
+    assert len(SyntheticBackend.instances) == before
+
+
+def test_gt_exact_support_is_not_removed_by_intensity_threshold(cube_case):
+    config, raw = cube_case
+    # GT support is input, not an intensity-derived detection.
+    add_gt_support(config, raw)
+    config["discovery"]["foreground_threshold"] = 150
+    out = cube_discovery.run(config)
+    prediction = np.load(out / "predictions/instances.npy")
+    support = raw[4, 2:12, 3:19] == 100
+    assert (prediction[3][support] > 0).all()
+
+
+def test_gt_cli_overrides_and_check_only(cube_case, monkeypatch, capsys):
+    config, raw = cube_case
+    add_gt_support(config, raw)
+    path = Path(config["manifest"]).parent / "config.yaml"
+    path.write_text(yaml.safe_dump(config))
+    monkeypatch.setattr("sys.argv", ["cube_discovery", "--config", str(path), "--check-only",
+                                   "--anchor-z", "4", "--discovery-period", "3",
+                                   "--gt-labels", "100", "--grid-stride", "4",
+                                   "--foreground-threshold", "80", "--pred-iou-thresh", "0.8"])
+    cube_discovery.main()
+    assert "Support GT (oracle)" in capsys.readouterr().out
+    assert not Path(config["output_dir"]).exists()
+
+
+def test_cached_rgb_preserves_default_masks_and_decisions(cube_case, monkeypatch):
+    from funeria.cubes.geometry import CubeFrames
+    config, _ = cube_case
+    cached = cube_discovery.run(config)
+    monkeypatch.setattr(CubeFrames, "__getitem__",
+                        lambda self, index: self.window.rgb(self.planes[index]))
+    monkeypatch.setattr(ObjectMemory, "plane_labels",
+                        lambda self, cube, axis, anchor: oriented(self.labels(cube), axis)[anchor])
+    config["output_dir"] += "_uncached"
+    uncached = cube_discovery.run(config)
+    for name in ("instances.npy", "coverage.npy", "union.npy"):
+        np.testing.assert_array_equal(np.load(cached / "predictions" / name),
+                                      np.load(uncached / "predictions" / name))
+    assert (cached / "predictions/observations.jsonl").read_bytes() == (
+        uncached / "predictions/observations.jsonl").read_bytes()
+
+
+def test_gt_rejection_is_explicit_not_a_successful_initialization(cube_case, monkeypatch):
+    config, raw = cube_case
+    add_gt_support(config, raw)
+    observe = ObjectMemory.observe
+
+    def reject_gt(self, mask, cube, index, source, preferred_id=None):
+        if source["kind"] == "gt_mask":
+            self.record("insufficient_overlap", index, source=source)
+            return None
+        return observe(self, mask, cube, index, source, preferred_id)
+
+    monkeypatch.setattr(ObjectMemory, "observe", reject_gt)
+    with pytest.raises(RuntimeError, match="Support GT.*rejete"):
+        cube_discovery.run(config)
+    assert read_document(Path(config["output_dir"]) / "run_status.json")["status"] == "failed"
+
+
+def test_prompt_coordinates_and_gt_viewer_toggle(cube_case):
+    import re
+    import json
+    pytest.importorskip("matplotlib")
+    from funeria.reports.build import build_report
+    from funeria.backends.sam2_automatic import point_grid
+    config, raw = cube_case
+    add_gt_support(config, raw)
+    config["discovery"]["grid_stride"] = 2
+    out = cube_discovery.run(config)
+    events = read_document(out / "cube_prompts.json")["events"]
+    cubes = read_document(out / "cube_plan.json")["cubes"]
+    assert {e["axis"] for e in events if e["kind"] == "mask_anchor"} == {"z", "y", "x"}
+    for event in events:
+        bounds = cubes[event["cube"]]["crop_bounds"]
+        cube = Crop.from_dict(bounds)
+        for z, y, x in event["points_zyx"]:
+            assert raw[z, y, x] > 60
+            assert all(getattr(cube, a)[0] <= v < getattr(cube, a)[1]
+                       for a, v in zip("zyx", (z, y, x)))
+        if event["kind"] == "discovery_point" and event["points_zyx"]:
+            z = event["points_zyx"][0][0]
+            plane = raw[z, slice(*cube.y), slice(*cube.x)]
+            points = point_grid(plane.shape, 2)
+            points = points[plane[points[:, 1], points[:, 0]] > 60]
+            assert event["points_zyx"] == [[z, int(y) + cube.y[0], int(x) + cube.x[0]]
+                                          for x, y in points]
+    report = build_report(out, out.parent / "gt_report")
+    assert "ORACLE" in report.read_text()
+    assert "Aucune annotation ni prompt GT" not in report.read_text()
+    viewer = (report.parent / "viewer.html").read_text()
+    assert 'id="show-points"' in viewer and 'id="show-masks"' in viewer
+    assert "pas un prompt point" in viewer and "ORACLE" in viewer
+    payload = json.loads(re.search(r'id="viewer-data">(.*?)</script>', viewer).group(1))
+    assert payload["promptsByZ"]
+    assert all(0 <= p["x"] < 16 and 0 <= p["y"] < 10
+               for points in payload["promptsByZ"].values() for p in points)
+
+
 def test_first_z_only_initializes_first_slice_then_discovers_in_next_cube(cube_case, monkeypatch):
     config, raw = cube_case
     config["crop"] = {"z": [2, 9], "y": [2, 12], "x": [3, 19]}

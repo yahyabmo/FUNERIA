@@ -20,6 +20,8 @@ class CubeOptions:
     min_overlap_voxels: int = 16
     duplicate_overlap: float = 0.8
     initialization: str = "all_anchors"
+    discovery_period: int | None = None
+    discovery_origin_z: int = 0
 
     def __post_init__(self):
         if len(self.size) != 3 or len(self.overlap) != 3:
@@ -39,6 +41,13 @@ class CubeOptions:
         for name in ("anchor_stride", "max_candidates_per_cube", "max_cubes", "min_overlap_voxels"):
             if type(getattr(self, name)) is not int or getattr(self, name) < 1:
                 raise ValueError(f"{name} doit être un entier strictement positif.")
+        if self.discovery_period is not None:
+            if type(self.discovery_period) is not int or self.discovery_period < 1:
+                raise ValueError("discovery_period doit etre un entier positif ou null.")
+            if self.initialization != "all_anchors" or "z" not in self.axes:
+                raise ValueError("La decouverte periodique Z exige all_anchors et l'axe z.")
+        if type(self.discovery_origin_z) is not int or self.discovery_origin_z < 0:
+            raise ValueError("discovery_origin_z doit etre un entier >= 0.")
         for name in ("match_iou", "duplicate_overlap"):
             value = getattr(self, name)
             if not np.isfinite(value) or not 0 < value <= 1:
@@ -103,6 +112,7 @@ class CubeFrames:
         self.planes = oriented(raw, axis)
         self.shape = self.planes.shape
         self.window = window
+        self._rgb: dict[int, np.ndarray] = {}
 
     def __len__(self) -> int:
         return self.shape[0]
@@ -110,4 +120,8 @@ class CubeFrames:
     def __getitem__(self, index: int) -> np.ndarray:
         if type(index) is not int or not 0 <= index < len(self):
             raise IndexError(index)
-        return self.window.rgb(self.planes[index])
+        if index not in self._rgb:
+            rgb = self.window.rgb(self.planes[index])
+            rgb.setflags(write=False)
+            self._rgb[index] = rgb
+        return self._rgb[index]

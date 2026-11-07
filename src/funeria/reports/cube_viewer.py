@@ -12,7 +12,8 @@ from .html import note, write_page
 def write_cube_viewer(folder: Path, image: TiffVolume, crop: Crop,
                       transform: IntensityWindow, instances: np.ndarray,
                       initial_ids: set[int], *, context_note: str | None = None,
-                      object_ids: list[int] | None = None) -> None:
+                      object_ids: list[int] | None = None,
+                      prompt_events: list[dict] | None = None) -> None:
     from matplotlib import colormaps
     assets = folder / "viewer_assets"
     assets.mkdir()
@@ -45,9 +46,22 @@ def write_cube_viewer(folder: Path, image: TiffVolume, crop: Crop,
             Image.fromarray(pixels).save(folder / names[key])
         frames.append({"z": z, **names, "initial": [oid for oid in visible if oid in initial_ids],
                        "new": [oid for oid in visible if oid not in initial_ids]})
+    points_by_z: dict[int, list[dict]] = {}
+    for event in prompt_events or []:
+        if event["kind"] not in ("discovery_point", "mask_anchor") or event["axis"] not in "zyx":
+            raise ValueError("Type ou axe de prompt du visualiseur invalide.")
+        for point in event["points_zyx"]:
+            if (len(point) != 3 or any(type(value) is not int for value in point)
+                    or any(not getattr(crop, a)[0] <= value < getattr(crop, a)[1]
+                           for a, value in zip("zyx", point))):
+                raise ValueError("Coordonnees de prompt hors du crop.")
+            z, y, x = point
+            points_by_z.setdefault(z, []).append({
+                "x": x - crop.x[0], "y": y - crop.y[0],
+                "kind": event["kind"], "axis": event["axis"], "cube": event["cube"]})
     data = {"frames": frames, "crop": crop.metadata()["crop_bounds"],
             "width": image.shape[2], "height": image.shape[1],
-            "objectIds": list(object_indices)}
+            "objectIds": list(object_indices), "promptsByZ": points_by_z}
     write_viewer_page(folder, data, context_note)
 
 
@@ -89,6 +103,12 @@ def write_viewer_page(folder: Path, data: dict, context_note: str | None = None)
         <option value="4">4x</option><option value="8">8x</option>
       </select>
     </div>
+    <div class="controls">
+      <label><input id="show-points" type="checkbox"> Points SAM2 de decouverte (magenta)</label>
+      <label><input id="show-masks" type="checkbox"> Reperes des masques de propagation (croix cyan)</label>
+    </div>
+    <p>Les croix indiquent un pixel interieur du masque transmis a SAM2, pas un prompt point.
+       Les points de decouverte incluent aussi les propositions rejetees ; ils ne suivent pas le filtre par ID.</p>
     <p id="load-error" role="alert"></p>
     <div class="views">
       <figure><canvas id="context"></canvas><figcaption>Contexte : coupe complete du TIFF</figcaption></figure>

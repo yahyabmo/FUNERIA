@@ -3,6 +3,7 @@ from contextlib import ExitStack
 from pathlib import Path
 import numpy as np
 from ..io.tiff import TiffVolume
+from ..io.json_utils import read_document
 from .data import Result
 from .cube_viewer import write_cube_viewer
 from .plots import figure, save
@@ -68,6 +69,12 @@ def cube_previews(result: Result, folder: Path, indices: list[int],
             filename = f"slice_z{z}.png"
             save(fig, folder / filename)
             generated.append((filename, f"{phase}, Z={z}, IDs {visible}"))
+        prompts_path = result.root / "cube_prompts.json"
+        prompt_events = read_document(prompts_path)["events"] if prompts_path.exists() else []
+        context_note = ("ORACLE : initialisation par masque GT, pas une detection autonome. "
+                        "Les croix de masque sont des reperes, pas des points fournis a SAM2."
+                        if result.meta.get("oracle_initialization") else None)
         write_cube_viewer(folder, image, crop, transform, arrays["instances"], initial_ids,
-                          object_ids=result.meta["object_ids"])
+                          object_ids=result.meta["object_ids"], prompt_events=prompt_events,
+                          context_note=context_note)
     return generated

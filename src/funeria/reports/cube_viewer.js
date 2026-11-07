@@ -25,6 +25,8 @@
   let timer;
   let current;
   const cache = new Map();
+  const showPoints = document.getElementById("show-points");
+  const showMasks = document.getElementById("show-masks");
 
   function stop() {
     playing = false;
@@ -97,6 +99,21 @@
         zoom.drawImage(overlay, 0, 0);
       }
       zoom.globalAlpha = 1;
+      for (const point of (data.promptsByZ || {})[frame.z] || []) {
+        const mask = point.kind === "mask_anchor";
+        if (!(mask ? showMasks.checked : showPoints.checked)) continue;
+        for (const [ctx, dx, dy] of [[zoom, 0, 0], [full, x0, y0]]) {
+          const x = point.x + dx + 0.5, y = point.y + dy + 0.5;
+          ctx.strokeStyle = mask ? "#22e4ed" : "#ff42cf";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          if (mask) {
+            ctx.moveTo(x - 2, y); ctx.lineTo(x + 2, y);
+            ctx.moveTo(x, y - 2); ctx.lineTo(x, y + 2);
+          } else ctx.arc(x, y, 1.5, 0, 2 * Math.PI);
+          ctx.stroke();
+        }
+      }
       detailWindow.style.height = `${detailWindow.clientWidth}px`;
       detail.style.width = `${Number(magnification.value) * 100}%`;
       const scale = detail.getBoundingClientRect().width / detail.width;
@@ -138,6 +155,8 @@
   opacity.addEventListener("input", render);
   object.addEventListener("change", render);
   magnification.addEventListener("change", render);
+  showPoints.addEventListener("change", render);
+  showMasks.addEventListener("change", render);
   window.addEventListener("resize", render);
   play.addEventListener("click", () => {
     if (playing) stop();

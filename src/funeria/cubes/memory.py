@@ -44,6 +44,14 @@ class ObjectMemory:
     def labels(self, cube: Crop) -> np.ndarray:
         return np.array(self.instances[self._slices(cube)], copy=True)
 
+    def plane_labels(self, cube: Crop, axis: str, anchor: int) -> np.ndarray:
+        if axis not in ("z", "y", "x") or type(anchor) is not int:
+            raise ValueError("Axe ZYX et ancrage entier requis.")
+        planes = np.moveaxis(self.instances[self._slices(cube)], "zyx".index(axis), 0)
+        if not 0 <= anchor < len(planes):
+            raise ValueError("Ancrage hors du cube.")
+        return np.array(planes[anchor], copy=True)
+
     def record(self, decision: str, cube_index: int, **details) -> None:
         self.decisions[decision] = self.decisions.get(decision, 0) + 1
         self.events.write(json.dumps(

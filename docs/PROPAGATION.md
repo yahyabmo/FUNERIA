@@ -27,6 +27,131 @@ Elle s'active avec `protocol.enabled: true`. Sans cette option, les anciens
 Les [contrats généraux](CONTRATS.md) et le
 [guide d'installation](INSTALLATION.md) restent applicables.
 
+### Pilote GT → propagation XYZ → découverte périodique
+
+Le [profil cubes_gt_pilot](../configs/sam2_cubes_gt_pilot.yaml) utilise la
+**grille native 1707 × 1722 × 1816**, pas l'ancienne grille 640³.
+Le [manifeste du pilote](../examples/manifest_SP141_native_pilot.yaml) limite
+le calcul à Z=[316,372[, Y=[320,368[, X=[850,898[.
+Les axes ZYX et l'alignement image/GT doivent être confirmés sur vos données.
+Le label 22 a été confirmé comme cible pour ce pilote ; ce choix n'est pas
+une règle générale de classification anatomique.
+
+```bash
+# Sans modèle ni création de run ; vérifie aussi la présence du support.
+.venv/bin/python -m funeria.cube_discovery \
+  --config configs/sam2_cubes_gt_pilot.yaml --check-only
+
+# Choisir une sortie encore inexistante.
+OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 .venv/bin/python -m funeria.cube_discovery \
+  --config configs/sam2_cubes_gt_pilot.yaml \
+  --output runs/mon_pilote_gt --report \
+  --crop 316 372 320 368 850 898 \
+  --gt-mask data/SP141_US2187_masks.tif --gt-labels 22 --anchor-z 320 \
+  --discovery-period 16 --foreground-threshold 60 \
+  --pred-iou-thresh 0.75 --grid-stride 8 --points-per-batch 4 \
+  --min-area 16 --max-area-ratio 0.5
+```
+
+Le lanceur commun accepte aussi ce profil :
+
+```bash
+.venv/bin/python -m funeria.experiment cubes_gt_pilot --plan
+.venv/bin/python -m funeria.experiment cubes_gt_pilot \
+  --set engine_overrides.cubes.discovery_period=16
+```
+
+- **Support oracle** : seule la coupe GT Z=320 dans le crop est lue.
+  Un masque distinct par label sélectionné est propagé ; aucun balayage de
+  GT en profondeur et aucune transformation implicite des composantes en os.
+  Les pixels du masque fourni sont conservés exactement sur le plan support.
+  Les IDs exportés restent géométriques et provisoires, pas des identités
+  anatomiques validées.
+- **Découverte** : uniquement sur les plans Z=320+kD dans la région, avec
+  k entier non nul. Ici : Z=336,352,368. Les cubes chevauchants peuvent
+  revisiter un même Z avec un contexte différent. Aucun ancrage local
+  supplémentaire (milieu, bord, objet connu) n'est ajouté dans ce mode.
+  `discovery_period: null` conserve le parcours de découverte historique.
+- **Propagation** : vote XYZ et parcours avant/arrière conservés, donc
+  résultat non causal. Les cubes transmettent des masques globaux par
+  recouvrement, pas la mémoire d'attention SAM2 entre cubes.
+- **Coût borné** : trois cubes [24,48,48], maximum 32 candidats/cube ;
+  les limites provoquent une erreur explicite, pas une troncature silencieuse.
+  Un nouveau crop doit rester dans le manifeste ; pour élargir la région,
+  adapter aussi celui-ci. Le support doit être dans le premier étage de cubes.
+- **Seuils** : `foreground_threshold` porte sur les intensités brutes du TIFF,
+  `pred_iou_thresh` sur le score prédit par SAM2, `min_area` sur l'aire 2D
+  après filtrage d'intensité, `max_area_ratio` sur la fraction du plan du cube.
+  Ce sont des choix de comportement : les changer peut modifier les résultats.
+  La découverte limitée à Z est également un compromis de recherche, **pas**
+  une optimisation garantissant les mêmes candidats que la découverte XYZ.
+
+`--report` affiche l'URL du visualiseur HTML local. Deux cases indépendantes,
+désactivées par défaut, affichent les **vrais points SAM2 de découverte**
+(magenta, y compris ceux dont les propositions sont rejetées) et les
+**repères des masques de propagation** (croix cyan). Une croix est un pixel
+intérieur du masque transmis, **pas un prompt point**. Les repères sont
+positionnés sur leur Z global, y compris pour les masques sur les axes Y/X,
+et ne sont pas filtrés par ID.
+
+Sorties supplémentaires :
+
+- `gt_support.json` et `initial_masks.npy` : origine oracle, labels, plan et
+  masques 2D réellement utilisés ;
+- `cube_prompts.json` : types, axes, cubes et coordonnées globales ZYX ;
+- `performance.json` : temps par cube, candidats, appels de suivi, plans de
+  découverte et coupes-objets propagées/s. Le débit inclut la découverte
+  et la propagation dans les cubes, pas le chargement du modèle ni le HTML.
+  Une coupe-objet n'est ni un cube ni une découverte et peut être revisitée.
+- `backend.json` : encodages et hits du cache SAM2 ;
+- `resources.json` : temps mural total, RAM et mémoire CUDA.
+
+Les RGB8 et le filtre d'intensité sont réutilisés à l'intérieur de chaque
+cube sans modification numérique ; les RGB mis en cache sont immuables.
+Pour la découverte, seul le plan de labels nécessaire est copié depuis
+le registre, au lieu de recopier tout le cube pour chaque proposition.
+Le cache de features SAM2 existant reste actif. Float32, résolution native,
+seuils et vote sont inchangés : aucune bascule automatique vers bfloat16,
+sous-échantillonnage, réduction de grille ou arrêt anticipé.
+Les tests vérifient l'égalité des masques et du journal de décisions avec
+et sans cache RGB/copie limitée aux plans sur les doubles synthétiques.
+Un test opt-in vérifie aussi l'égalité exacte des logits SAM2 float32
+avec et sans cache RGB sur XYZ, dans les deux directions.
+
+#### Débit mesuré et précision (pilote, RTX 3080, 3 cubes)
+
+Profil GPU de référence : ~56 % du temps dans l'attention mémoire SAM2
+(fp32, tête de dimension 256, noyau `mem-efficient` lent), ~35 % dans
+l'encodeur d'image (120 coupes 1024² par cube, déjà encodées une seule fois).
+`backend.memory_attention_kernel: math` (actif dans ce profil, `default` ailleurs)
+remplace ce seul noyau par une attention fp32 par blocs de 1024 requêtes
+(cuBLAS + softmax, sans TF32/bf16, mémoire bornée).
+
+| Variante | Temps cubes | Coupes-objets/s | Voxels différents vs référence | Dice obj.1 / GT 22 |
+|---|---|---|---|---|
+| fp32, noyau par défaut (référence) | 210 s | 3,43 | 0 | 0,237 |
+| fp32, `memory_attention_kernel: math` | 169 s | 4,26 (×1,24) | **0** (décisions et scores identiques) | 0,237 |
+| `--precision bfloat16` (étude seulement) | 67 s | 10,7 (×3,1) | 741 (Dice 0,997) | 0,237 |
+
+bf16 modifie aussi un score de découverte proche du seuil (0,757 → 0,781) :
+il peut donc changer des décisions. Il n'est jamais activé par défaut.
+`offload_state: false` a été mesuré sans gain. Les autres leviers forts
+(TF32, réduction de résolution, de grille, d'axes ou de chevauchement) changent
+les résultats et restent des choix explicites.
+
+Évaluer un run contre la GT 3D (diagnostic ; une GT incomplète compte les os
+non annotés comme faux positifs) :
+
+```bash
+.venv/bin/python -m funeria.cube_eval runs/mon_pilote_gt --gt data/SP141_US2187_masks.tif
+```
+
+Sur le pilote : rappel 0,995 mais précision 0,135 pour l'objet issu du label 22
+(Dice 0,219 hors plan support) ; l'objet est maintenu par SAM2 au-delà de la fin
+de l'os et couvre ~85 % de chaque coupe. Les labels 109 et 357 présents dans la
+région ne sont pas découverts. Le seuil d'intensité 60 conserve 91 % des voxels
+de cette région : il ne sépare pas os et matrice ici.
+
 ## 2. Démarrage synthétique, sans GPU
 
 Depuis la racine, avec une démo encore inexistante :

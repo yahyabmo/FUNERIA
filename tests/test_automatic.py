@@ -68,6 +68,24 @@ def test_empty_roi_does_not_invoke_sam(backend_factory):
     assert not union.any() and not predictor.grids
 
 
+def test_readonly_cached_rgb_does_not_expose_immutable_storage_to_torch(backend_factory):
+    rgb = np.arange(4 * 4 * 3, dtype=np.uint8).reshape(4, 4, 3)
+    rgb.setflags(write=False)
+    predictor = Predictor([np.ones((4, 4), bool)])
+    set_image = predictor.set_image
+
+    def capture(image):
+        assert image.flags.writeable
+        assert not np.shares_memory(image, rgb)
+        np.testing.assert_array_equal(image, rgb)
+        set_image(image)
+
+    predictor.set_image = capture
+    backend = backend_factory(predictor, grid_stride=2, max_area_ratio=1)
+    assert backend.segment(rgb, np.full((4, 4), 100))[0].all()
+    assert not rgb.flags.writeable
+
+
 def test_new_objects_discovered_without_anchor(backend_factory):
     predictor = Predictor()
     backend = backend_factory(predictor, grid_stride=2, max_area_ratio=1)

@@ -31,8 +31,10 @@ def cube_page(result: Result, folder: Path, slices: int, metrics_only: bool) -> 
         raise ValueError("Cube report: no completed cube.")
     first_cube = min(bounds)
     initialization = config.get("cubes", {}).get("initialization", "all_anchors")
+    oracle = bool(result.meta.get("oracle_initialization"))
     initial_ids = {oid for oid, event in new.items()
-                   if (event["source"]["phase"] == "initialization" if initialization == "first_z_layer"
+                   if (event["source"]["kind"] == "gt_mask" if oracle else
+                       event["source"]["phase"] == "initialization" if initialization == "first_z_layer"
                        else event["cube"] == first_cube)}
     tracked_ids = {row["object_id"] for row in objects
                    if len({tuple(tuple(bounds[i][axis]) for axis in "zyx") for i in row["cubes"]}) > 1}
@@ -42,12 +44,19 @@ def cube_page(result: Result, folder: Path, slices: int, metrics_only: bool) -> 
     video = result.backend.get("video", result.backend)
     body = "<section><h2>Decouverte automatique par cubes</h2>"
     body += f'<p class="path">{text(result.root)}</p>'
-    body += note("EXPERIMENTAL - identifiants geometriques provisoires, pas des os anatomiques valides. "
-                 "Aucune annotation ni prompt GT n'est utilise pour la decouverte.", True)
+    context_note = ("EXPERIMENTAL - identifiants geometriques provisoires, pas des os anatomiques valides. " +
+                    ("ORACLE : initialisation par masques GT sur un seul plan ; "
+                     "les decouvertes suivantes n'utilisent pas la GT." if oracle else
+                     "Aucune annotation ni prompt GT n'est utilise pour la decouverte."))
+    body += note(context_note, True)
     body += table(["Backend", "Region ZYX", "Initialisation", "Premiere coupe Z"],
                   [[text(video.get("name")), text(result.meta["crop_bounds"]),
                     text(initialization), fmt(first_z)]])
-    if initialization == "first_z_layer":
+    if oracle:
+        body += note(f"Support GT sur Z={config['initial_masks']['z']}, "
+                     f"labels={config['initial_masks']['labels']}. Masques exacts conserves sur le support ; "
+                     "propagation avant/arriere non causale. Aucun score de qualite hors support n'est valide.")
+    elif initialization == "first_z_layer":
         body += note(f"Initialisation sur toute la couche Z={first_z}, tuile par tuile, avant toute "
                      "decouverte profonde. Ensuite exploration multi-axe, y compris revisite du premier "
                      "etage pour decouvrir les objets absents de la coupe initiale. "
@@ -59,6 +68,11 @@ def cube_page(result: Result, folder: Path, slices: int, metrics_only: bool) -> 
     else:
         body += note("Le premier cube utilise plusieurs ancrages : ses objets ne sont pas tous "
                      "des detections de la premiere coupe Z.")
+    period = config.get("cubes", {}).get("discovery_period")
+    if period is not None:
+        body += note(f"Decouverte Z uniquement tous les {period} plans depuis "
+                     f"Z={config['cubes']['discovery_origin_z']}, hors support ; "
+                     "les plans peuvent etre revisites dans les cubes chevauchants. Vote multi-axe conserve.")
     body += cards([("Visites de cubes terminees", len(cubes)),
                    ("IDs de la couche initiale" if initialization == "first_z_layer"
                     else "IDs du premier cube", len(initial_ids)),
@@ -68,6 +82,16 @@ def cube_page(result: Result, folder: Path, slices: int, metrics_only: bool) -> 
                    ("Nouveaux IDs reobserves", len(tracked_ids - initial_ids)),
                    ("Observations ecartees", rejected),
                    ("Temps mural (s)", result.resources.get("wall_seconds"))])
+    performance_path = result.root / "performance.json"
+    if performance_path.exists():
+        performance = read_document(performance_path)
+        body += cards([("Coupes-objets propagees/s", performance["propagated_frames_per_second"]),
+                       ("Plans de decouverte visites", performance["totals"]["discovery_planes"]),
+                       ("Appels de suivi SAM2", performance["totals"]["tracking_calls"]),
+                       ("Candidats propages", performance["totals"]["candidates"])])
+        body += note("Debit mesure dans les cubes, decouverte comprise ; hors chargement du modele et HTML. "
+                     "Les coupes-objets peuvent etre revisitees : ce n'est pas un debit de cubes/s "
+                     "ni un score de precision.")
     if not initial_ids:
         where = "sur la couche initiale" if initialization == "first_z_layer" else "dans le premier cube"
         body += note(f"Aucune detection retenue {where} : le suivi des objets initiaux "

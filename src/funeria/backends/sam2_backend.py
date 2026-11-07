@@ -11,11 +11,54 @@ from .tensor_frames import TensorFrames
 from .torch_context import inference_context
 
 
+def use_math_attention(module, chunk: int = 1024) -> None:
+    """Attention memoire fp32 par blocs de requetes (cuBLAS + softmax), memoire bornee.
+
+    Meme arithmetique fp32 que le noyau mem-efficient par defaut, lent pour la tete
+    de dimension 256 de l'attention memoire ; seul l'ordre des sommations differe.
+    Aucun TF32/bf16 n'est active ici.
+    """
+    import torch
+    import torch.nn.functional as functional
+    import sam2.modeling.sam.transformer as transformer
+
+    def attention(q, k, v, dropout_p=0.0, **kwargs):
+        if dropout_p or kwargs or q.dtype != torch.float32:
+            return functional.scaled_dot_product_attention(q, k, v, dropout_p=dropout_p, **kwargs)
+        out = q.new_empty((*q.shape[:-1], v.shape[-1]))
+        keys = k.transpose(-1, -2)
+        scale = q.shape[-1] ** -0.5
+        for start in range(0, q.shape[-2], chunk):
+            scores = torch.matmul(q[..., start:start + chunk, :] * scale, keys)
+            torch.matmul(scores.softmax(-1), v, out=out[..., start:start + chunk, :])
+        return out
+
+    class Functional:
+        scaled_dot_product_attention = staticmethod(attention)
+
+        def __getattr__(self, name):
+            return getattr(functional, name)
+
+    forward = module.forward
+
+    def math_forward(*args, **kwargs):
+        previous, transformer.F = transformer.F, Functional()
+        try:
+            return forward(*args, **kwargs)
+        finally:
+            transformer.F = previous
+
+    module.forward = math_forward
+
+
 class Sam2Backend:
     def __init__(self, checkpoint: str, model_config: str, device: str = "cuda",
                  precision: str = "float32", offload_state: bool = True,
                  cache_size: int = 2, apply_postprocessing: bool = False, *,
-                 prefetch_features: bool = False, shared_feature_cache_mb: int = 0, predictor=None):
+                 prefetch_features: bool = False, shared_feature_cache_mb: int = 0,
+                 memory_attention_kernel: str = "default", predictor=None):
+        if memory_attention_kernel not in ("default", "math"):
+            raise ValueError("memory_attention_kernel doit etre default ou math.")
         if type(prefetch_features) is not bool:
             raise ValueError("prefetch_features doit etre booleen.")
         if type(shared_feature_cache_mb) is not int or shared_feature_cache_mb < 0:
@@ -38,6 +81,7 @@ class Sam2Backend:
                      "cache_size": cache_size, "prefetch_features": self.prefetch_features,
                      "shared_feature_cache_mb": self.shared_feature_cache_mb,
                      "apply_postprocessing": apply_postprocessing,
+                     "memory_attention_kernel": memory_attention_kernel,
                      "input_transform": "RGB8_PIL_bicubic_ImageNet_mean_std"}
         if predictor is None:
             if not checkpoint or not Path(checkpoint).is_file():
@@ -52,6 +96,8 @@ class Sam2Backend:
         self.predictor = predictor
         self.predictor.eval()
         self.info["image_size"] = int(predictor.image_size)
+        if memory_attention_kernel == "math":
+            use_math_attention(predictor.memory_attention)
 
     def describe(self):
         return {**self.info, "shared_feature_cache": self._feature_stats.copy()}
