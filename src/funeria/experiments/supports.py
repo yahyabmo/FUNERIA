@@ -4,7 +4,28 @@ from copy import deepcopy
 from ..io.json_utils import read_document
 from ..io.manifest import resolve_path
 from .mask_data import MaskReader
-from .selection import candidates, select, support
+from .selection import candidates, select, support, negative_support
+
+
+def build_support(context, raw, valid, value: int, options: dict) -> dict:
+    region = (raw == value) & valid
+    geometry = support(region, options["mode"])
+    count = options.get("negative_points", 0)
+    if count:
+        ann = context.annotation
+        if not ann or not (ann.get("exhaustive") or ann.get("validity")):
+            raise ValueError("Points négatifs GT : annotation exhaustive ou validité explicite requise.")
+        if "points" not in geometry:
+            geometry.update(support(region, "gt_points"))
+        geometry["points"].extend(negative_support(region, valid, count, options["negative_margin"]))
+        geometry["labels"].extend([0] * count)
+    dx, dy = context.crop.x[0], context.crop.y[0]
+    if "points" in geometry:
+        geometry["points"] = [[x + dx, y + dy] for x, y in geometry["points"]]
+    if "box" in geometry:
+        x0, y0, x1, y1 = geometry["box"]
+        geometry["box"] = [x0 + dx, y0 + dy, x1 + dx, y1 + dy]
+    return geometry
 
 
 def generate_supports(context, options: dict) -> tuple[dict, dict]:
@@ -23,13 +44,7 @@ def generate_supports(context, options: dict) -> tuple[dict, dict]:
         chosen = select(items, options)
         objects = []
         for value in chosen:
-            geometry = support((raw == value) & valid, options["mode"])
-            dx, dy = context.crop.x[0], context.crop.y[0]
-            if "points" in geometry:
-                geometry["points"] = [[x + dx, y + dy] for x, y in geometry["points"]]
-            else:
-                x0, y0, x1, y1 = geometry["box"]
-                geometry["box"] = [x0+dx, y0+dy, x1+dx, y1+dy]
+            geometry = build_support(context, raw, valid, value, options)
             objects.append({"object_id": value, "z": context.anchor,
                             "origin": "simulated_from_gt", **geometry})
     meta = {"mode": options["mode"], "source_mask": str(context.mask.path),
@@ -37,6 +52,8 @@ def generate_supports(context, options: dict) -> tuple[dict, dict]:
             "requested_count": options["count"], "count": len(chosen),
             "selected_ids": chosen, "candidates": items, "seed": options["seed"],
             "min_area": options["min_area"], "label_policy": options["label_policy"],
+            "negative_points": options.get("negative_points", 0),
+            "negative_margin": options.get("negative_margin", 8),
             "note": "Support simulé depuis la GT de l'ancrage seulement. Pas de détection autonome."}
     return {"schema_version": 1, "coordinates": "input_tiff_pixels_xy", "objects": objects,
             "generation": meta}, meta

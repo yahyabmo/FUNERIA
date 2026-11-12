@@ -1,0 +1,81 @@
+# Essai oracle interne, pas une detection autonome ni une segmentation de l'urne entiere.
+# Les six cibles sont contenues en XY sur les coupes hors holdout de cette region.
+source:
+  manifest: examples/manifest_SP141_US2187_inference.yaml
+region:
+  mode: bounds
+  z_bounds: [300, 340]
+  y: [600, 1100]
+  x: [600, 1100]
+objects:
+  mode: gt_boxes
+  negative_points: 4
+  negative_margin: 8
+  count: null
+  min_area: 50
+  selection: ids
+  ids: [28, 104, 225, 231, 305, 355]
+  label_policy: positive
+evaluation:
+  # Tous les os annotes du crop, y compris les labels non initialises.
+  mode: foreground
+engine_config: configs/sam2.yaml
+protocol:
+  enabled: true
+  oracle: true
+  persistent_instances: true
+  initialization: per_object_max
+  direction: bidirectional
+  method: memory
+  corrections: none
+  budget: 0
+  period: 2
+  seed: 0
+  holdout_z: [305, 315, 325, 335]
+  cycle_distance: 0
+  cycle_stride: 2
+  cycle_max_pairs: 2
+  instance_iou: 0.1
+  small_z: 5
+  assd_max_voxels: 8000000
+limits:
+  max_frames: 40
+  max_output_gb: 5.0
+output:
+  root: runs/propagation_internal
+cases:
+  - name: E1_points
+    overrides: {objects.mode: gt_points, objects.negative_points: 0}
+  - name: E1_boxes
+    overrides: {objects.negative_points: 0}
+  - name: E0_first_oracle
+    overrides: {protocol.initialization: first}
+  - name: E0_representative_oracle
+    overrides: {protocol.initialization: representative}
+  - name: E1_object_max
+    overrides: {}
+  - name: E2_periodic
+    overrides: {protocol.corrections: periodic, protocol.budget: 4}
+  - name: E2_random_seed0
+    overrides: {protocol.corrections: random, protocol.budget: 4}
+  - name: E2_random_seed1
+    overrides: {protocol.corrections: random, protocol.budget: 4, protocol.seed: 1}
+  - name: E2_random_seed2
+    overrides: {protocol.corrections: random, protocol.budget: 4, protocol.seed: 2}
+  - name: E3_forward
+    overrides: {protocol.direction: forward}
+  - name: E3_backward
+    overrides: {protocol.direction: backward}
+  - name: E3_bidirectional_cycle
+    overrides: {protocol.cycle_distance: 2}
+  - name: E4_copy_aligned_xy
+    overrides: {protocol.method: copy}
+  - name: E5_adaptive_area
+    overrides: {protocol.corrections: adaptive_area, protocol.budget: 4}
+  - name: E5_adaptive_cycle
+    overrides:
+      protocol.corrections: adaptive_cycle
+      protocol.budget: 4
+      protocol.cycle_distance: 2
+      protocol.cycle_stride: 1
+      protocol.cycle_max_pairs: 8

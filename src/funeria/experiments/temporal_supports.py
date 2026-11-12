@@ -1,8 +1,8 @@
 """Préparation oracle explicite des ancrages, jamais appelée par un décideur automatique."""
 from ..propagation.config import normalize_protocol
 from .mask_data import MaskReader
-from .selection import candidates, select, support
-from .supports import generate_supports
+from .selection import candidates, select
+from .supports import build_support, generate_supports
 
 
 def generate_temporal_supports(context, cfg: dict) -> tuple[dict, dict]:
@@ -44,18 +44,14 @@ def generate_temporal_supports(context, cfg: dict) -> tuple[dict, dict]:
         objects = []
         for oid, z in anchors.items():
             raw, valid, _ = reader.plane(z)
-            geometry = support((raw == oid) & valid, options["mode"])
-            dx, dy = context.crop.x[0], context.crop.y[0]
-            if "points" in geometry:
-                geometry["points"] = [[x+dx, y+dy] for x, y in geometry["points"]]
-            else:
-                x0, y0, x1, y1 = geometry["box"]
-                geometry["box"] = [x0+dx, y0+dy, x1+dx, y1+dy]
+            geometry = build_support(context, raw, valid, oid, options)
             objects.append({"object_id": oid, "z": z, "action": "initialize",
                             "origin": "simulated_from_gt", **geometry})
     meta = {"mode": mode, "oracle": True, "candidate_ids": pool, "selected_ids": list(anchors),
             "initialization_z": anchors, "source_mask": str(context.mask.path),
             "holdout_excluded_from_selection": protocol["holdout_z"],
+            "negative_points": options.get("negative_points", 0),
+            "negative_margin": options.get("negative_margin", 8),
             "note": "Identités persistantes déclarées par l'utilisateur, pas inférées du masque."}
     return {"schema_version": 2, "coordinates": "input_tiff_pixels_xy",
             "objects": objects, "generation": meta}, meta

@@ -66,3 +66,20 @@ def support(region: np.ndarray, kind: str) -> dict:
     distances = distance_transform_edt(np.pad(small, 1))[1:-1, 1:-1]
     y, x = np.unravel_index(int(distances.argmax()), small.shape)
     return {"points": [[x0 + int(x), y0 + int(y)]], "labels": [1]}
+
+
+def negative_support(region: np.ndarray, valid: np.ndarray, count: int, margin: int) -> list[list[int]]:
+    distance = distance_transform_edt(~region)
+    candidates_yx = np.argwhere(valid & (distance >= margin) & (distance < margin + 1))
+    if len(candidates_yx) < count:
+        raise ValueError(f"Seulement {len(candidates_yx)} points négatifs valides à distance {margin}, "
+                         f"{count} demandés. Adapter la marge ou le crop.")
+    selected = []
+    distances = np.full(len(candidates_yx), np.inf)
+    index = 0
+    for _ in range(count):
+        y, x = candidates_yx[index]
+        selected.append([int(x), int(y)])
+        distances = np.minimum(distances, ((candidates_yx - candidates_yx[index]) ** 2).sum(axis=1))
+        index = int(distances.argmax())
+    return selected

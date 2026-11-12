@@ -21,6 +21,8 @@ region:
 
 objects:
   mode: gt_points       # gt_points | gt_boxes | existing (prompts du manifeste source)
+  negative_points: 0    # >0 : ajoute un point positif et N négatifs aux supports GT.
+  negative_margin: 8    # Distance des négatifs au masque cible, en pixels de la grille.
   count: 12             # Au plus N labels admissibles ; null = tous sur l'ancrage.
   min_area: 50          # Pixels sur l'ANCRAGE seulement ; réglage exploratoire.
   selection: spatial    # spatial | largest | random | ids

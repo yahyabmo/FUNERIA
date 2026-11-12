@@ -8,6 +8,8 @@ region:
   x: [6, 90]
 objects:
   mode: gt_points
+  negative_points: 0
+  negative_margin: 8
   count: null
   min_area: 4
   selection: largest

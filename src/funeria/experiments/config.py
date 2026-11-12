@@ -13,7 +13,7 @@ DEFAULTS = {
                "y": None, "x": None, "anchor_z": None},
     "objects": {"mode": "gt_points", "count": 12, "min_area": 50,
                 "selection": "spatial", "ids": None, "seed": 0, "require_count": False,
-                "label_policy": "positive"},
+                "label_policy": "positive", "negative_points": 0, "negative_margin": 8},
     "evaluation": {"mode": "inherit"},
     "protocol": PROTOCOL_DEFAULTS,
     "engine_config": "configs/sam2.yaml", "engine_overrides": {},
@@ -73,6 +73,12 @@ def normalize(data: dict) -> dict:
             raise ValueError(f"{path} doit appartenir à {values}.")
     positive_int(cfg["objects"]["count"], "objects.count", allow_none=True)
     positive_int(cfg["objects"]["min_area"], "objects.min_area")
+    negative = cfg["objects"]["negative_points"]
+    if type(negative) is not int or negative < 0:
+        raise ValueError("objects.negative_points doit être un entier >= 0.")
+    positive_int(cfg["objects"]["negative_margin"], "objects.negative_margin")
+    if negative and cfg["objects"]["mode"] == "existing":
+        raise ValueError("objects.negative_points ne modifie pas les prompts existing.")
     positive_int(cfg["limits"]["max_frames"], "limits.max_frames", allow_none=True)
     if type(cfg["objects"]["seed"]) is not int or not 0 <= cfg["objects"]["seed"] < 2**32:
         raise ValueError("objects.seed doit être un entier dans [0, 2**32[.")
