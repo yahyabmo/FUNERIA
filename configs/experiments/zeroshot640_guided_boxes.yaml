@@ -1,0 +1,32 @@
+# Comparaison des prompts GT-boite et GT-boite+points sur les memes regions,
+# objets et coupes test que zeroshot640_guided.yaml.
+# F = boite seule ; G = boite + 1 point positif + 4 points negatifs.
+extends: zeroshot640_guided.yaml
+objects:
+  mode: gt_boxes
+  negative_points: 0
+cases:
+  - name: R1_F_box
+    overrides: &r1
+      region.z_bounds: [224, 352]
+      region.y: [160, 480]
+      region.x: [160, 480]
+      protocol.holdout_z: [232, 248, 264, 280, 296, 312, 328, 344]
+  - name: R1_G_box_points_neg
+    overrides: {<<: *r1, objects.negative_points: 4}
+  - name: R2_F_box
+    overrides: &r2
+      region.z_bounds: [64, 192]
+      region.y: [192, 512]
+      region.x: [64, 384]
+      protocol.holdout_z: [72, 88, 104, 120, 136, 152, 168, 184]
+  - name: R2_G_box_points_neg
+    overrides: {<<: *r2, objects.negative_points: 4}
+  - name: R3_F_box
+    overrides: &r3
+      region.z_bounds: [448, 576]
+      region.y: [160, 480]
+      region.x: [160, 480]
+      protocol.holdout_z: [456, 472, 488, 504, 520, 536, 552, 568]
+  - name: R3_G_box_points_neg
+    overrides: {<<: *r3, objects.negative_points: 4}

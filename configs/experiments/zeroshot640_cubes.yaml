@@ -1,0 +1,30 @@
+# Decouverte automatique zero-shot (aucun prompt GT) sur les trois regions de zeroshot640_guided.
+# Budget d'une nuit : E (3 suivis par candidat) seulement sur R1, en dernier.
+# D = suivi Z seul ; E = meme decouverte Z, puis vote majoritaire Z/Y/X par candidat.
+# Evaluation apres coup : python -m funeria.cube_eval RUN --gt <masque 640 uint16>.
+extends: _common.yaml
+workflow: cubes
+source:
+  manifest: examples/manifest_SP141_US2187_640_funeria.yaml
+engine_config: configs/sam2_cubes_640_zeroshot.yaml
+output:
+  root: runs/zeroshot640
+continue_on_error: true
+cases:
+  - name: R1_D_cubes_z
+    overrides: &r1
+      region.z_bounds: [224, 352]
+      region.y: [160, 480]
+      region.x: [160, 480]
+  - name: R2_D_cubes_z
+    overrides: &r2
+      region.z_bounds: [64, 192]
+      region.y: [192, 512]
+      region.x: [64, 384]
+  - name: R3_D_cubes_z
+    overrides: &r3
+      region.z_bounds: [448, 576]
+      region.y: [160, 480]
+      region.x: [160, 480]
+  - name: R1_E_cubes_xyz
+    overrides: {<<: *r1, engine_overrides.cubes.axes: [z, y, x]}

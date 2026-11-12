@@ -1,0 +1,53 @@
+# Relance de R3_A/R3_B (crash dtype BF16 corrige par le hook float32_memory_attention).
+extends: ../experiment.yaml
+source:
+  manifest: examples/manifest_SP141_US2187_640_funeria.yaml
+  mask: null
+region:
+  mode: bounds
+  depth: 80
+  center_z: null
+objects:
+  mode: gt_points
+  count: 16
+  min_area: 50
+  selection: spatial
+  negative_points: 0
+  negative_margin: 4
+evaluation:
+  mode: prompted
+engine_config: configs/sam2.yaml
+engine_overrides:
+  backend:
+    memory_attention_kernel: math
+protocol:
+  enabled: true
+  oracle: true
+  persistent_instances: true
+  initialization: per_object_max
+  direction: bidirectional
+  method: memory
+  corrections: none
+  budget: 0
+  seed: 0
+  cycle_distance: 0
+  instance_iou: 0.1
+  small_z: 5
+limits:
+  max_output_gb: 5.0
+output:
+  root: runs/zeroshot640
+  name: null
+continue_on_error: true
+report:
+  enabled: true
+  slices: 6
+cases:
+  - name: R3_A_point
+    overrides: &r3
+      region.z_bounds: [448, 576]
+      region.y: [160, 480]
+      region.x: [160, 480]
+      protocol.holdout_z: [456, 472, 488, 504, 520, 536, 552, 568]
+  - name: R3_B_point_neg
+    overrides: {<<: *r3, objects.negative_points: 4}

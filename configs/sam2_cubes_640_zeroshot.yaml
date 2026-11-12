@@ -1,0 +1,50 @@
+# Decouverte automatique zero-shot par cubes sur la grille 640^3 (FUNERIA/data).
+# Aucun prompt ni masque GT n'est fourni : seule l'evaluation a posteriori lit la GT.
+# Le crop est remplace par la region de chaque cas de campagne.
+manifest: examples/manifest_SP141_US2187_640_funeria.yaml
+output_dir: runs/zeroshot640_cubes
+seed: 0
+crop:
+  z: [224, 352]
+  y: [160, 480]
+  x: [160, 480]
+export_tiff: true
+preprocessing:
+  mode: percentile
+  percentiles: [1, 99]
+  sample_slices: 16
+  pixels_per_slice: 65536
+  seed: 0
+backend:
+  name: sam2
+  checkpoint: checkpoints/sam2.1_hiera_base_plus.pt
+  model_config: configs/sam2.1/sam2.1_hiera_b+.yaml
+  device: cuda
+  precision: float32
+  offload_state: true
+  cache_size: 2
+  prefetch_features: true
+  shared_feature_cache_mb: 4096
+  apply_postprocessing: false
+  memory_attention_kernel: math
+discovery:
+  grid_stride: 8
+  points_per_batch: 4
+  # Intensites 0-255 : exclut l'air (fond median 0) ; le sediment reste admissible.
+  foreground_threshold: 60.0
+  min_area: 16
+  max_area_ratio: 0.5
+  # 0.85 : ~2x moins de candidats distincts qu'a 0.75 sur le banc R1 (budget d'une nuit).
+  pred_iou_thresh: 0.85
+cubes:
+  size: [128, 128, 128]
+  overlap: [16, 32, 32]
+  axes: [z]
+  initialization: all_anchors
+  discovery_period: 32
+  discovery_origin_z: 0
+  max_candidates_per_cube: 256
+  max_cubes: 16
+  match_iou: 0.5
+  min_overlap_voxels: 16
+  duplicate_overlap: 0.8

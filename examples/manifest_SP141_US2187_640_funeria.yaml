@@ -1,0 +1,34 @@
+# Grille reduite 640^3 de FUNERIA/data (zoom isotrope 0.3524, padding Z 54/55, Y 47/47).
+# Image et masque produits par le meme reechantillonnage ; masque converti en uint16 sans perte.
+# Z=0 correspond au col de l'urne. Chemins relatifs a ce fichier.
+schema_version: 1
+episode_id: SP141_US2187_640_funeria_dev
+specimen_id: SP141_US2187
+volume_id: SP141_US2187_image_640
+split: development
+spacing_zyx: null
+unit: null
+image:
+  path: ../../FUNERIA/data/SP141_US2187_image_640.tif
+  axes: ZYX
+  shape_zyx: [640, 640, 640]
+  series: 0
+crop:
+  z: [0, 640]
+  y: [0, 640]
+  x: [0, 640]
+anchor_z: 320
+prompts: prompts_SP141_US2187_640_z320.json
+annotation:
+  path: ../../FUNERIA/data/SP141_US2187_masks_640_uint16.tif
+  axes: ZYX
+  shape_zyx: [640, 640, 640]
+  series: 0
+  # Declaration necessaire aux prompts oracle. Controle visuel : os visibles annotes,
+  # sediment clair non annote ; la precision reste a interpreter avec prudence.
+  exhaustive: true
+  task: foreground
+  labels:
+    foreground: [1]
+    background: [0]
+    ignore: []
