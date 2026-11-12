@@ -1,0 +1,736 @@
+% Rapport d'avancement FUNERIA -- évaluation zéro-shot de SAM2.1 (campagne du 7-8 novembre 2026)
+% Compilation : ./build.sh  (ou pdflatex rapport_avancement.tex, deux passes)
+% Sources des chiffres : runs/zeroshot640/analysis/ (guided_per_object.csv,
+% cubes_gt_recall_summary.csv, false_positive_check.json) et sorties des campagnes.
+% Figures de sélection : python docs/rapport_avancement_20261108/generate_selection_figures.py
+\documentclass[aspectratio=169,10pt]{beamer}
+
+\usetheme[progressbar=frametitle,numbering=fraction,sectionpage=none]{metropolis}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[french]{babel}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,shapes.geometric}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+% Palette reprise de la présentation hebdomadaire
+\definecolor{fBlue}{HTML}{2A6EB2}
+\definecolor{fInk}{HTML}{23373B}
+\definecolor{fAlert}{HTML}{B24A2A}
+\definecolor{fBg}{HTML}{FAFAFA}
+\definecolor{fMuted}{HTML}{5D6B78}
+\definecolor{fLight}{HTML}{EAF0F6}
+\definecolor{cA}{HTML}{2366A5}
+\definecolor{cB}{HTML}{147D75}
+\definecolor{cC}{HTML}{B4484D}
+\definecolor{cR1}{HTML}{7656A1}
+\definecolor{cR2}{HTML}{147D75}
+\definecolor{cR3}{HTML}{AE671A}
+
+\setbeamercolor{normal text}{fg=fInk,bg=fBg}
+\setbeamercolor{frametitle}{bg=fBlue,fg=white}
+\setbeamercolor{alerted text}{fg=fAlert}
+\setbeamercolor{progress bar}{fg=fBlue!60,bg=fBlue!15}
+\setbeamercolor{block title}{bg=fLight,fg=fInk}
+\setbeamercolor{block body}{bg=fLight!50,fg=fInk}
+\setbeamerfont{frametitle}{size=\large,series=\bfseries}
+\setbeamerfont{block title}{series=\bfseries}
+
+% Ligne de sources en bas de page
+\newcommand{\source}[1]{%
+  \begin{tikzpicture}[remember picture,overlay]
+    \node[anchor=south west,inner sep=0pt,text=fMuted,font=\tiny]
+      at ($(current page.south west)+(0.45cm,0.2cm)$) {#1};
+  \end{tikzpicture}}
+% Encadré "à retenir"
+\newcommand{\retenir}[1]{%
+  \begin{tikzpicture}
+    \node[fill=fLight,text width=0.955\textwidth,inner sep=5pt,align=left,font=\small]
+      (r) {\textbf{À retenir.} #1};
+    \draw[fBlue,line width=2pt] (r.north west) -- (r.south west);
+  \end{tikzpicture}}
+
+\title{FUNERIA -- Segmentation des os dans une urne funéraire}
+\subtitle{Point d'avancement : évaluation de SAM2.1 sans entraînement (zéro-shot)}
+\author{ARNOUD Florian,BEL HAJJAM Yahya,OFFREDO Noe}
+
+\begin{document}
+
+\maketitle
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Contexte : le projet FUNERIA}
+\begin{columns}[T]
+\begin{column}{0.45\textwidth}
+\footnotesize
+\begin{itemize}\setlength{\itemsep}{0.15em}
+  \item Une urne funéraire (SP141\_US2187) a été numérisée au
+        \textbf{scanner à rayons X} : on obtient une pile de coupes, donc un
+        volume 3D.
+  \item Elle contient des \textbf{fragments d'os} mêlés à du sédiment,
+        à l'intérieur de la paroi de l'urne.
+  \item Besoin : isoler \alert{chaque fragment en 3D}, avec un masque et un
+        numéro propres à chacun.
+  \item Aujourd'hui, ce travail se fait à la main, coupe par coupe :
+        393 fragments annotés pour cette urne.
+  \item But du projet : produire ces masques automatiquement, ou avec très
+        peu d'intervention humaine.
+\end{itemize}
+\end{column}
+\begin{column}{0.53\textwidth}
+\centering
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{cc}
+{\scriptsize\textbf{Coupe du scanner}} & {\scriptsize\textbf{Annotation manuelle (référence)}}\\
+\includegraphics[width=0.49\linewidth]{figures/context_raw.png} &
+\includegraphics[width=0.49\linewidth]{figures/context_gt.png}
+\end{tabular}\\[0.1em]
+{\scriptsize\color{fMuted} Coupe $z=300$ : 47 fragments annotés, une couleur par fragment.
+Gris clair : os ; gris moyen : sédiment ; anneau : paroi.}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Démarche du projet et place de cette expérimentation}
+\centering
+\begin{tikzpicture}[font=\scriptsize,
+    etape/.style={draw=fBlue,fill=white,rounded corners=2pt,align=center,
+                 text width=2.65cm,minimum height=1.45cm},
+    arr/.style={-{Stealth[length=2mm]},fBlue,thick}]
+  \node[etape] (s1) at (0,0) {\textbf{1. Version 1}\\SAM (2023), coupe par coupe\\[0.2em]{\color{fMuted}diagnostic des limites}};
+  \node[etape,draw=fAlert,very thick,fill=fAlert!6] (s2) at (3.35,0) {\textbf{2. SAM2.1 sans entraînement}\\suivi d'objets en 3D\\[0.2em]{\color{fAlert}\textbf{cette expérimentation}}};
+  \node[etape] (s3) at (6.7,0) {\textbf{3. Adaptation}\\entraînement léger sur le scanner (LoRA, SANSA)};
+  \node[etape] (s4) at (10.05,0) {\textbf{4. Outil d'aide}\\à l'annotation des fragments};
+  \draw[arr] (s1) -- (s2); \draw[arr] (s2) -- (s3); \draw[arr] (s3) -- (s4);
+\end{tikzpicture}
+
+\vspace{1.0em}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{« Zéro-shot » : de quoi parle-t-on ?}
+\small
+Le modèle est utilisé avec ses poids d'origine. Il n'a jamais vu de
+scanner d'urne : il a été entraîné sur des photos et des vidéos du quotidien.
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{Pourquoi commencer par là ?}
+\small
+Pour avoir une \textbf{référence chiffrée}. Si l'adaptation (étape 3)
+améliore les résultats, on saura de combien et sur quels cas.
+\end{block}
+\end{column}
+\end{columns}
+
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{SAM2.1 : principe de fonctionnement}
+\begin{columns}[T]
+\begin{column}{0.56\textwidth}
+\centering
+\begin{tikzpicture}[font=\scriptsize,
+    box/.style={draw=fBlue,fill=white,rounded corners=2pt,align=center,minimum height=0.7cm},
+    arr/.style={-{Stealth[length=2mm]},fBlue,thick}]
+  \foreach \i in {0,...,3}{
+    \pgfmathtruncatemacro{\shade}{30+10*\i}
+    \filldraw[draw=fInk,fill=gray!\shade] (0.14*\i,-0.12*\i) rectangle ++(1.0,0.75);
+  }
+  \node[align=center,anchor=north] at (0.7,-0.6) {coupes $z$, $z{+}1$, \dots\\(= images d'une vidéo)};
+  \node[box,text width=1.9cm] (enc) at (3.3,0.2) {Lecture de\\l'image};
+  \node[box,text width=1.9cm] (dec) at (6.0,0.2) {Calcul du\\masque};
+  \node[box,draw=cB,text width=1.9cm] (pr) at (6.0,1.65) {Clics : points\\{\color{cB}positifs} / {\color{cC}négatifs}};
+  \node[box,draw=cR1,text width=1.9cm] (mem) at (6.0,-1.35) {Mémoire des\\coupes déjà vues};
+  \draw[arr] (1.6,0.2) -- (enc);
+  \draw[arr] (enc) -- (dec);
+  \draw[arr,cB] (pr) -- (dec);
+  \draw[arr,cR1] (mem) -- (dec);
+  \draw[arr,cR1] (dec.east) -- ++(0.35,0) |- (mem.east);
+  \node[anchor=east,align=right,font=\scriptsize,text=cR1] at (5.85,-0.6) {masque\\mémorisé};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.42\textwidth}
+\small
+\begin{itemize}\setlength{\itemsep}{0.3em}
+  \item Modèle de Meta (2024), conçu pour segmenter des objets dans des
+        images et les \textbf{suivre dans une vidéo}.
+  \item \textbf{Mode guidé} : on désigne l'objet par un clic sur une image ;
+        le modèle le retrouve ensuite dans les images suivantes grâce à sa
+        mémoire.
+  \item \textbf{Mode automatique} : le modèle teste une grille de points et
+        propose lui-même tous les objets qu'il voit.
+  \item Notre usage : les coupes successives du scanner jouent le rôle des
+        images de la vidéo.
+\end{itemize}
+\end{column}
+\end{columns}
+
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Questions étudiées par cette expérimentation}
+\centering\small
+\begin{tabular}{>{\raggedright\arraybackslash}p{0.52\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.22\textwidth}}
+\toprule
+\textbf{Question} & \textbf{Condition} & \textbf{Mesure}\\
+\midrule
+Q1. Avec un clic par fragment, le modèle reconstruit-il le fragment en 3D ? & A & Dice par objet\\[0.3em]
+Q2. Indiquer aussi ce qui \emph{n'est pas} le fragment (points négatifs) aide-t-il ? & B (contre A) & Dice, débordements\\[0.3em]
+Q3. La mémoire du modèle fait-elle mieux qu'une simple copie du masque de départ ? & C (contre A, B) & prédictions hors de l'objet\\[0.3em]
+Q4. Sans aucun clic, quelle part des fragments le modèle retrouve-t-il ? & D & rappel, précision\\[0.3em]
+Q5. Suivre selon trois directions au lieu d'une améliore-t-il cette recherche ? & E (contre D) & idem + temps de calcul\\
+\bottomrule
+\end{tabular}
+
+\vspace{0.8em}
+\retenir{Chaque condition est testée sur trois régions de l'urne :
+9 runs guidés (A, B, C) et 4 runs automatiques (D sur 3 régions, E sur R1),
+soit 13 runs sur une nuit.}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Données : trois régions d'étude}
+\small
+Urne SP141\_US2187, volume réduit à $640^3$ voxels. Annotation de référence
+(GT) : 393 fragments d'os. Chaque région fait $128$ coupes de $320\times320$ voxels.
+
+\vspace{0.4em}
+\begin{columns}[T]
+\begin{column}{0.27\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/region_map.png}\\[0.1em]
+{\scriptsize\color{fMuted} Coupe verticale ($x=320$) et position des régions}
+\end{column}
+\begin{column}{0.71\textwidth}
+\centering
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{ccc}
+{\color{cR1}\textbf{R1}} & {\color{cR2}\textbf{R2}} & {\color{cR3}\textbf{R3}}\\
+\includegraphics[width=0.31\linewidth]{figures/region_R1.png} &
+\includegraphics[width=0.31\linewidth]{figures/region_R2.png} &
+\includegraphics[width=0.31\linewidth]{figures/region_R3.png}\\
+\textbf{Os denses en contact} & \textbf{Sédiment, os épars} & \textbf{Petits fragments, paroi}\\
+{\scriptsize\color{fMuted} $z=296$ \textbullet{} 91 fragments} &
+{\scriptsize\color{fMuted} $z=136$ \textbullet{} 84 fragments} &
+{\scriptsize\color{fMuted} $z=520$ \textbullet{} 83 fragments}\\[0.3em]
+\parbox[t]{0.3\linewidth}{\scriptsize\centering frontières entre os difficiles à voir} &
+\parbox[t]{0.3\linewidth}{\scriptsize\centering sédiment presque aussi clair que l'os} &
+\parbox[t]{0.3\linewidth}{\scriptsize\centering objets petits, paroi très claire}
+\end{tabular}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Méthodes évaluées}
+\begin{columns}[T]
+\begin{column}{0.54\textwidth}
+\textbf{\color{fBlue}1. Suivi guidé} {\small(16 fragments par région)}\\[0.3em]
+\begin{minipage}[t]{0.36\linewidth}
+\vspace{0pt}
+\includegraphics[width=\linewidth]{figures/real_prompts.png}\\
+{\tiny\color{fMuted}\raggedright Exemple réel (R2, os 105, $z=82$). Contour turquoise : annotation.\par}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.6\linewidth}
+\vspace{0pt}\scriptsize\raggedright
+{\color{cB}$\bullet$} \textbf{Point positif} : « cet objet ».\\
+{\color{cC}$\bullet$} \textbf{Point négatif} : « pas cet objet ».\\[0.4em]
+On clique sur la coupe de départ, puis le modèle suit l'os vers le haut et
+vers le bas.\\[0.4em]
+\textbf{A} : 1 point positif.\\
+\textbf{B} : A + 4 points négatifs autour de l'os.\\
+\textbf{C} (référence simple) : le masque de départ est recopié à
+l'identique sur toutes les coupes, sans suivi.
+\end{minipage}
+\end{column}
+\begin{column}{0.44\textwidth}
+\textbf{\color{cR1}2. Découverte automatique} {\small(aucun clic)}\\[0.3em]
+\begin{minipage}[t]{0.42\linewidth}
+\vspace{0pt}
+\begin{tikzpicture}[scale=0.55]
+  % 3 x 3 cubes chevauchants sur une région 320 x 320
+  \fill[white] (0,0) rectangle (3.2,3.2);
+  \fill[cR1!25] (0.96,0.96) rectangle ++(1.28,1.28);
+  \foreach \i in {0,1,2}{\foreach \j in {0,1,2}{
+    \draw[cR1,thick] (0.96*\i,0.96*\j) rectangle ++(1.28,1.28);
+  }}
+  \draw[fInk,very thick] (0,0) rectangle (3.2,3.2);
+  \node[font=\tiny,cR1,fill=cR1!25,inner sep=1pt] at (1.6,1.6) {cube};
+  \node[font=\tiny,below] at (1.6,0) {région $320\times320$};
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.55\linewidth}
+\vspace{0pt}\scriptsize\raggedright
+La région est découpée en 9 cubes de $128^3$ voxels qui se chevauchent.
+Dans chaque cube, SAM2.1 propose lui-même des objets sur quelques coupes,
+puis les suit.\\[0.4em]
+\textbf{D} : suivi selon l'axe $Z$.\\
+\textbf{E} : suivi selon $Z$, $Y$ et $X$, puis vote. Testé sur R1
+seulement (coût de calcul).
+\end{minipage}
+\end{column}
+\end{columns}
+\vspace{0.5em}
+\retenir{Le suivi guidé mesure ce que le modèle fait avec de bons clics ;
+la découverte automatique mesure ce qu'il trouve seul.}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Deux protocoles, deux populations d'objets évaluées}
+\centering\small
+\begin{tabular}{>{\raggedright\arraybackslash}p{0.2\textwidth}>{\raggedright\arraybackslash}p{0.36\textwidth}>{\raggedright\arraybackslash}p{0.36\textwidth}}
+\toprule
+ & \textbf{\color{fBlue}Suivi guidé (A, B, C)} & \textbf{\color{cR1}Découverte automatique (D, E)}\\
+\midrule
+Intervention & 1 point (+ 4 négatifs en B) par fragment, placé par le programme d'après l'annotation & aucune\\[0.3em]
+Objets traités & \textbf{16 fragments choisis} dans chaque région & tout ce que le modèle propose\\[0.3em]
+Objets évalués & \textbf{ces 16 fragments seulement} & \textbf{tous les fragments annotés} de la région (91, 84, 83)\\[0.3em]
+Ce qu'on mesure & la qualité du suivi d'un fragment désigné & la part de l'urne retrouvée sans aide\\
+\bottomrule
+\end{tabular}
+
+\vspace{0.8em}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{Pourquoi 16 fragments et pas tous ?}
+\scriptsize
+Compromis de calcul pour tenir 13 runs en une nuit. 16 objets suffisent pour
+une médiane ; un run avec suivi prend alors 5 à 10 min de propagation. Ce n'est \textbf{pas} une
+limite du modèle ni de la découverte automatique.
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{Conséquence pour la lecture}
+\scriptsize
+Les scores guidés et automatiques \textbf{ne se comparent pas directement}.
+Le premier note 16 fragments désignés ; le second note la couverture de
+tous les fragments.
+\end{block}
+\end{column}
+\end{columns}
+
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Suivi guidé : comment les 16 fragments sont choisis}
+\begin{columns}[T]
+\begin{column}{0.56\textwidth}
+\small
+\begin{enumerate}\setlength{\itemsep}{0.35em}
+  \item \textbf{Fragments admissibles} : section d'au moins 50 pixels sur
+        une coupe (hors coupes test). R1 : 82/91 ; R2 : 75/84 ;
+        R3 : 57/83.
+  \item \textbf{Choix réparti dans l'espace} : on prend le fragment ayant
+        la plus grande section, puis, à chaque étape, celui dont le centre est
+        le plus éloigné des centres déjà choisis (en XY). Le choix est déterministe.
+  \item \textbf{Résultat} : des fragments de toutes tailles. Leur rang
+        médian en volume est 51\textsuperscript{e}, 44\textsuperscript{e}
+        et 31\textsuperscript{e} ; 3 ou 4 seulement figurent parmi les 16
+        plus gros de leur région.
+\end{enumerate}
+\vspace{0.3em}
+{\scriptsize\color{fMuted} Les 16 fragments représentent 34\,\%, 24\,\% et
+11\,\% du volume annoté de R1, R2 et R3.}
+\end{column}
+\begin{column}{0.42\textwidth}
+\centering
+\includegraphics[width=0.80\linewidth]{figures/selection_R2.png}\\[0.1em]
+{\scriptsize\color{fMuted} Fond : scanner $z=133$. Couleurs : projection des
+fragments choisis sur 128 coupes, pas nécessairement présents sur ce fond.
+Numéro : ordre de choix ; rond blanc : point positif.}
+\end{column}
+\end{columns}
+
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Exemples : annotations sur les coupes du scanner}
+\centering
+{\small Pour chaque fragment, le scanner et l'annotation sont montrés sur la
+\textbf{même coupe}.}\\[0.4em]
+\includegraphics[width=0.98\textwidth]{figures/selection_R2_exemples.png}\\[0.4em]
+\begin{minipage}{0.94\textwidth}
+\small
+Turquoise : annotation de référence, pas une prédiction de SAM2 ; rond blanc :
+point positif. Les numéros 1 et 13 sont les rangs de sélection ; 394 et 104
+sont les identifiants dans le GT.
+\end{minipage}
+
+\vspace{0.3em}
+\retenir{Sur la carte précédente, les formes colorées sont des projections, pas
+des contours sur la coupe de fond. La validité du GT reste à vérifier par un expert.}
+\source{Scanner et annotation SP141\_US2187, grille $640^3$ ; coupes d'ancrage de R2-B.}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Suivi guidé : point de départ et suivi le long de $Z$}
+\begin{columns}[T]
+\begin{column}{0.55\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/zframe_R2.png}\\[0.1em]
+{\scriptsize\color{fMuted} R2 : étendue en $Z$ de chaque fragment suivi.
+Rond blanc : coupe où les points sont posés.
+Pointillés rouges : les 8 coupes test.}
+\end{column}
+\begin{column}{0.43\textwidth}
+\small
+\begin{itemize}\setlength{\itemsep}{0.3em}
+  \item Chaque fragment reçoit ses points sur \textbf{sa} coupe de plus
+        grande section, jamais sur une coupe test.
+  \item Point positif : le pixel le plus à l'intérieur du fragment.
+        En B, 4 points négatifs sont ajoutés à 4 pixels du bord, répartis
+        autour.
+  \item Les 16 fragments sont suivis ensemble, vers le haut et vers le bas,
+        jusqu'aux limites de la région.
+  \item Le score est calculé sur les 8 coupes test (une toutes les 16).
+\end{itemize}
+\end{column}
+\end{columns}
+\vspace{0.3em}
+\retenir{Les points sont placés à partir de l'annotation : c'est le cas le
+plus favorable pour les clics (« oracle »). Ce n'est pas encore un utilisateur réel.}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Mesure de la qualité}
+\begin{columns}[T]
+\begin{column}{0.58\textwidth}
+\small
+\begin{itemize}\setlength{\itemsep}{0.3em}
+  \item \textbf{Dice} : recouvrement entre la prédiction et l'annotation.
+  \item \textbf{Suivi guidé}, deux lectures :
+  \begin{itemize}\scriptsize
+    \item \emph{par objet} : un Dice par fragment, puis la médiane sur
+          les 16 ;
+    \item \emph{union} : les 16 fragments pris ensemble. Un seul fragment
+          qui déborde sur toute la coupe fait chuter ce score.
+  \end{itemize}
+  \item \textbf{Découverte automatique} :
+  \begin{itemize}\scriptsize
+    \item rappel = part de l'annotation retrouvée ;
+    \item précision = part de la prédiction située dans l'annotation ;
+    \item fragment « retrouvé » si une prédiction le recouvre avec un Dice $>0{,}5$.
+  \end{itemize}
+\end{itemize}
+\end{column}
+\begin{column}{0.4\textwidth}
+\centering
+\begin{tikzpicture}
+  \fill[cB!35] (0,0) circle (1);
+  \fill[cC!35] (1.1,0) circle (1);
+  \begin{scope}\clip (0,0) circle (1); \fill[fBlue!60] (1.1,0) circle (1);\end{scope}
+  \draw[cB,thick] (0,0) circle (1);
+  \draw[cC,thick] (1.1,0) circle (1);
+  \node[font=\scriptsize] at (-0.45,0) {GT};
+  \node[font=\scriptsize,anchor=west] at (2.15,0) {Prédiction (P)};
+  \node[font=\scriptsize,white] at (0.55,0) {$\cap$};
+\end{tikzpicture}\\[0.6em]
+$\displaystyle \mathrm{Dice}=\frac{2\,|\mathrm{GT}\cap \mathrm{P}|}{|\mathrm{GT}|+|\mathrm{P}|}$\\[0.5em]
+{\scriptsize 0 = aucun recouvrement \quad 1 = masques identiques\\
+GT = annotation de référence}
+\end{column}
+\end{columns}
+
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Suivi guidé : scores Dice}
+\begin{columns}[T]
+\begin{column}{0.52\textwidth}
+\centering
+{\small\textbf{Dice de l'union des 16 fragments suivis, coupes test}}\\
+\begin{tikzpicture}
+\begin{axis}[
+  ybar, bar width=9pt, width=\linewidth, height=5.0cm,
+  ymin=0, ymax=0.7, ytick={0,0.2,0.4,0.6},
+  symbolic x coords={R1,R2,R3}, xtick=data,
+  xticklabels={R1 dense,R2 sédiment,R3 fragments},
+  tick label style={font=\scriptsize},
+  nodes near coords, nodes near coords style={font=\tiny,/pgf/number format/.cd,fixed,precision=2,use comma},
+  /pgf/number format/use comma,
+  legend style={font=\scriptsize,at={(0.02,0.98)},anchor=north west,draw=none,fill=none},
+  legend cell align=left, area legend, axis lines*=left, ymajorgrids, grid style={fLight},
+  enlarge x limits=0.25]
+\addplot[fill=cA,draw=none] coordinates {(R1,0.184) (R2,0.043) (R3,0.0346)};
+\addplot[fill=cB,draw=none] coordinates {(R1,0.072) (R2,0.373) (R3,0.562)};
+\addplot[fill=cC,draw=none] coordinates {(R1,0.134) (R2,0.110) (R3,0.132)};
+\legend{A : point, B : point + négatifs, C : copie}
+\end{axis}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.46\textwidth}
+\small\textbf{Dice médian par objet (volume 3D)}\\[0.3em]
+\scriptsize
+\begin{tabular}{lccc}
+\toprule
+Région & A & B & C\\
+\midrule
+R1 & 0,20 & 0,20 & 0,07\\
+R2 & 0,58 & 0,64 & 0,08\\
+R3 & 0,60 & 0,56 & 0,08\\
+\bottomrule
+\end{tabular}\\[0.6em]
+\small\textbf{Os « débordants »} {\scriptsize(prédiction $>10\times$ l'os, sur 16)}\\[0.3em]
+\scriptsize
+\begin{tabular}{lccc}
+\toprule
+Région & A & B & C\\
+\midrule
+R1 & 4 & 4 & 6\\
+R2 & 2 & 0 & 7\\
+R3 & 4 & 1 & 10\\
+\bottomrule
+\end{tabular}
+\end{column}
+\end{columns}
+\vspace{0.3em}
+\retenir{Par objet, A et B sont proches. L'écart sur l'union vient de quelques
+os qui débordent ; les points négatifs les réduisent en R2 et R3, pas en R1.}
+
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Suivi guidé : comparaison des points et des boîtes}
+\centering
+{\small\textbf{Dice de l'union des 16 fragments suivis, sur les coupes test}}\\
+\begin{tikzpicture}
+\begin{axis}[
+  ybar, bar width=7pt, width=0.88\textwidth, height=4.5cm,
+  ymin=0, ymax=0.7, ytick={0,0.2,0.4,0.6},
+  symbolic x coords={R1,R2,R3}, xtick=data,
+  xticklabels={R1 dense,R2 sédiment,R3 fragments},
+  tick label style={font=\scriptsize},
+  nodes near coords, nodes near coords style={font=\tiny,/pgf/number format/.cd,fixed,precision=2,use comma},
+  /pgf/number format/use comma,
+  legend style={font=\scriptsize,at={(0.5,1.02)},anchor=south,draw=none,fill=none},
+  legend columns=4, legend cell align=left, area legend,
+  axis lines*=left, ymajorgrids, grid style={fLight}, enlarge x limits=0.22]
+\addplot[fill=cA,draw=none,every node near coord/.append style={/tikz/xshift=-9pt}] coordinates {(R1,0.184) (R2,0.043) (R3,0.0346)};
+\addplot[fill=cB,draw=none,every node near coord/.append style={/tikz/xshift=-3pt}] coordinates {(R1,0.072) (R2,0.373) (R3,0.562)};
+\addplot[fill=cR1,draw=none,every node near coord/.append style={/tikz/xshift=3pt}] coordinates {(R1,0.443) (R2,0.276) (R3,0.558)};
+\addplot[fill=cR3,draw=none,every node near coord/.append style={/tikz/xshift=9pt}] coordinates {(R1,0.120) (R2,0.265) (R3,0.584)};
+\legend{A : point, B : point + négatifs, F : boîte, G : boîte + points}
+\end{axis}
+\end{tikzpicture}
+
+\vspace{-0.2em}
+\begin{minipage}{0.94\textwidth}
+\footnotesize
+F : une boîte issue du GT sur la coupe de départ. G : la même boîte, un point positif
+et quatre points négatifs. Les objets sélectionnés et coupes test sont les mêmes
+que pour A/B ; les prompts proviennent de l'annotation (oracle).
+\end{minipage}
+
+\vspace{0.25em}
+\retenir{La boîte seule dépasse le point seul en R1 et R2. Son ajout de points
+négatifs n'aide pas systématiquement : le résultat dépend de la région.}
+\source{Source : summary.csv, expérimentation zeroshot640 du 8 novembre 2026 ; Dice d'union sur les coupes test.}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Suivi guidé : exemple sur R3 (coupe test $z=520$)}
+\centering
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{ccc}
+\textbf{\color{fBlue}Annotation des os suivis} & \textbf{\color{fBlue}A : point positif} & \textbf{\color{fBlue}B : point + négatifs}\\
+\includegraphics[width=0.3\textwidth]{figures/qual_reference.png} &
+\includegraphics[width=0.3\textwidth]{figures/qual_A.png} &
+\includegraphics[width=0.3\textwidth]{figures/qual_B.png}
+\end{tabular}\\[0.2em]
+{\scriptsize\color{fMuted} Turquoise : contour de l'annotation \quad Rouge : union des prédictions}\\[0.4em]
+\begin{minipage}{0.92\textwidth}\small
+Sur les 8 coupes test, le volume prédit vaut \alert{environ 57 fois} celui des os
+suivis en A, contre \alert{1,65 fois} en B : en A, un os s'étend à presque toute
+la coupe, surement une "explosion" du à la couverture non close d'un os.
+\end{minipage}
+
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Suivi guidé : stabilité le long de $Z$}
+\begin{columns}[T]
+\begin{column}{0.52\textwidth}
+\centering
+{\small\textbf{Part de voxels « fantômes » (médiane par os)}}\\
+\begin{tikzpicture}
+\begin{axis}[
+  ybar, bar width=9pt, width=\linewidth, height=5.0cm,
+  ymin=0, ymax=100, ytick={0,25,50,75,100}, yticklabel={\pgfmathprintnumber{\tick}\,\%},
+  symbolic x coords={R1,R2,R3}, xtick=data,
+  tick label style={font=\scriptsize},
+  nodes near coords={\pgfmathprintnumber{\pgfplotspointmeta}},
+  nodes near coords style={font=\tiny},
+  legend style={font=\scriptsize,at={(0.5,1.02)},anchor=south,draw=none,fill=none,legend columns=3,/tikz/every even column/.append style={column sep=6pt}},
+  legend cell align=left, area legend, axis lines*=left, ymajorgrids, grid style={fLight},
+  enlarge x limits=0.25]
+\addplot[fill=cA,draw=none] coordinates {(R1,20) (R2,0) (R3,5)};
+\addplot[fill=cB,draw=none] coordinates {(R1,0) (R2,0) (R3,0)};
+\addplot[fill=cC,draw=none] coordinates {(R1,75) (R2,80) (R3,86)};
+\legend{A : point, B : point + négatifs, C : copie}
+\end{axis}
+\end{tikzpicture}\\
+{\scriptsize\color{fMuted} Fantôme : voxel prédit sur une coupe où l'os n'existe pas.}
+\end{column}
+\begin{column}{0.46\textwidth}
+\small\textbf{Présence de l'os selon $Z$ (schéma)}\\[0.4em]
+\begin{tikzpicture}[font=\scriptsize]
+  \foreach \y/\lab/\c/\a/\b in {0/GT/fInk/1.6/3.4, -0.55/B/cB/1.65/3.6, -1.1/C/cC/0/5}{
+    \node[anchor=east,text=\c] at (-0.1,\y) {\textbf{\lab}};
+    \draw[fLight,thick] (0,\y) -- (5,\y);
+    \fill[\c] (\a,\y-0.12) rectangle (\b,\y+0.12);
+  }
+  \draw[-{Stealth},fMuted] (0,-1.5) -- (5,-1.5) node[right] {$Z$};
+\end{tikzpicture}\\[0.6em]
+\textbf{Après la fin de l'os, la copie (C) continue :}\\[0.2em]
+\scriptsize
+\begin{tabular}{lcc}
+\toprule
+Région & coupes en trop (médiane) & os concernés\\
+\midrule
+R1 & 50 & 9\\
+R2 & 38,5 & 12\\
+R3 & 87,5 & 16\\
+\bottomrule
+\end{tabular}\\
+{\tiny\color{fMuted} Calculé sur les os qui se terminent à l'intérieur de la région.}
+\end{column}
+\end{columns}
+\vspace{0.2em}
+\retenir{Avec les points négatifs (B), la prédiction s'arrête avec l'os ; avec un
+seul point (A), R1 garde 20\,\% de fantômes. La copie (C) déborde nettement plus.}
+
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Découverte automatique par cubes}
+\begin{columns}[T]
+\begin{column}{0.44\textwidth}
+\centering
+{\small\textbf{Gros os (${\geq}1000$ voxels) retrouvés avec Dice $>0{,}5$}}\\
+\begin{tikzpicture}
+\begin{axis}[
+  ybar, bar width=14pt, width=\linewidth, height=5.0cm,
+  ymin=0, ymax=40, ytick={0,10,20,30,40}, yticklabel={\pgfmathprintnumber{\tick}\,\%},
+  symbolic x coords={R1-D,R2-D,R3-D,R1-E}, xtick=data,
+  tick label style={font=\scriptsize},
+  nodes near coords, nodes near coords style={font=\tiny},
+  point meta=explicit symbolic,
+  axis lines*=left, ymajorgrids, grid style={fLight}, enlarge x limits=0.18]
+\addplot[fill=cR1,draw=none] coordinates
+  {(R1-D,14.9)[10/67] (R2-D,15.9)[10/63] (R3-D,10.3)[4/39] (R1-E,16.4)[11/67]};
+\end{axis}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.54\textwidth}
+\small\textbf{Score global sur la région}\\[0.3em]
+\scriptsize
+\begin{tabular}{lcccc}
+\toprule
+Cas & Dice & Rappel & Précision & Durée\\
+\midrule
+R1-D & 0,16 & 9\,\% & 55\,\% & 76 min\\
+R2-D & 0,22 & 31\,\% & 17\,\% & 29 min\\
+R3-D & 0,18 & 18\,\% & 18\,\% & 61 min\\
+R1-E & 0,20 & 12\,\% & 59\,\% & 288 min\\
+\bottomrule
+\end{tabular}\\[0.6em]
+\small
+\begin{itemize}
+  \item La plupart des os ne sont pas retrouvés : meilleur Dice médian
+        par os $<0{,}03$ dans toutes les régions.
+  \item E contre D (R1, par os) : 30 améliorés, 9 identiques, 28 dégradés,
+        pour un temps $\times3{,}8$.
+\end{itemize}
+\end{column}
+\end{columns}
+\vspace{0.2em}
+\retenir{En mode automatique, le modèle retrouve quelques gros os mais pas la
+majorité. Le suivi sur trois axes ne compense pas son coût.}
+
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Cubes : analyse des faux positifs en R2}
+\begin{columns}[T]
+\begin{column}{0.55\textwidth}
+\centering
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{cc}
+{\small\textbf{Scanner, R2-D, $z=85$}} & {\small\textbf{Comparaison à l'annotation}}\\
+\includegraphics[width=0.48\linewidth]{figures/fp_raw.png} &
+\includegraphics[width=0.48\linewidth]{figures/fp_overlay.png}
+\end{tabular}\\[0.2em]
+{\scriptsize {\color{cB}$\blacksquare$} accord \quad {\color{cC}$\blacksquare$} prédit hors annotation \quad {\color{cA}$\blacksquare$} os annoté non retrouvé}
+\end{column}
+\begin{column}{0.43\textwidth}
+\small
+\begin{itemize}
+  \item \textbf{Cubes (R2-D)} : \alert{82,7\,\%} des voxels prédits sont hors
+        annotation ; 16\,\% seulement sont à moins de 2 voxels d'un os annoté.
+        On voit des blocs de sédiment et la paroi.
+  \item \textbf{Suivi guidé (R2-B)} : 29\,\% hors annotation, dont 87\,\%
+        collés à un os : ce sont surtout des erreurs de contour.
+  \item Intensité médiane des faux positifs (142) dans la plage de l'os
+        (5\textsuperscript{e} centile : 110) : on ne peut pas exclure des os
+        non annotés.
+\end{itemize}
+\end{column}
+\end{columns}
+\vspace{0.2em}
+\retenir{Une partie des faux positifs pourrait être des os absents de
+l'annotation. Seule une relecture par un humain peut trancher.}
+
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Bilan et prochaines étapes}
+\small
+\begin{columns}[T]
+\begin{column}{0.32\textwidth}
+\begin{block}{Résultats}
+\scriptsize
+\begin{itemize}
+  \item 19 conditions évaluées : 13 sur points/cubes et 6 avec des boîtes GT.
+  \item Suivi guidé : Dice médian par os de 0,56 à 0,64 en R2 et R3,
+        environ 0,20 en R1.
+  \item Les boîtes améliorent le point seul en R1 et R2, sans gain systématique
+        avec les points négatifs.
+  \item Cubes : 10 à 16\,\% des gros os retrouvés.
+\end{itemize}
+\end{block}
+\end{column}
+\begin{column}{0.32\textwidth}
+\begin{block}{Limites}
+\scriptsize
+\begin{itemize}
+  \item Points calculés depuis l'annotation (oracle), pas posés par un
+        utilisateur.
+  \item Une seule urne, trois régions ; en guidé, 16 fragments évalués par région.
+  \item Annotation possiblement incomplète dans le sédiment.
+  \item Volume réduit à $640^3$ (facteur 0,35).
+\end{itemize}
+\end{block}
+\end{column}
+\begin{column}{0.32\textwidth}
+\begin{block}{Prochaines étapes}
+\scriptsize
+\begin{enumerate}
+  \item Utiliser les os trouvés par les cubes comme points de départ du suivi.
+  \item Cubes : taille maximale d'objet réduite, masque de la paroi.
+  \item Relecture des faux positifs de R2.
+\end{enumerate}
+\end{block}
+\end{column}
+\end{columns}
+\vspace{0.4em}
+\retenir{Le suivi guidé donne des résultats encourageants sur les os isolés
+(Dice médian $\approx 0{,}6$). R1 et le mode automatique restent insuffisants.}
+
+\end{frame}
+
+\end{document}

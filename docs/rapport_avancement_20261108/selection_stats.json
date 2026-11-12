@@ -1,0 +1,32 @@
+{
+ "R1": {
+  "labels": 91,
+  "admissibles": 82,
+  "selected": 16,
+  "median_vol_all": 9272.0,
+  "median_vol_sel": 6202.5,
+  "sel_in_top16": 4,
+  "sel_rank_median": 51.0,
+  "sel_share_of_gt_voxels": 0.344893359589334
+ },
+ "R2": {
+  "labels": 84,
+  "admissibles": 75,
+  "selected": 16,
+  "median_vol_all": 6559.0,
+  "median_vol_sel": 5673.5,
+  "sel_in_top16": 3,
+  "sel_rank_median": 44.5,
+  "sel_share_of_gt_voxels": 0.23825431034482758
+ },
+ "R3": {
+  "labels": 83,
+  "admissibles": 57,
+  "selected": 16,
+  "median_vol_all": 907.0,
+  "median_vol_sel": 1882.0,
+  "sel_in_top16": 4,
+  "sel_rank_median": 31.0,
+  "sel_share_of_gt_voxels": 0.10772645338879942
+ }
+}
