@@ -6,7 +6,7 @@ import warnings
 import numpy as np
 from ..contracts import PredictionFrame
 from .sam2_features import Sam2FeatureBank
-from .sam2_state import clear_state, init_from_frames
+from .sam2_state import clear_state, float32_memory_attention, init_from_frames
 from .tensor_frames import TensorFrames
 from .torch_context import inference_context
 
@@ -98,6 +98,10 @@ class Sam2Backend:
         self.info["image_size"] = int(predictor.image_size)
         if memory_attention_kernel == "math":
             use_math_attention(predictor.memory_attention)
+        self._memory_dtype_hook = (
+            predictor.memory_attention.register_forward_pre_hook(
+                float32_memory_attention, with_kwargs=True)
+            if precision == "float32" and hasattr(predictor, "memory_attention") else None)
 
     def describe(self):
         return {**self.info, "shared_feature_cache": self._feature_stats.copy()}
@@ -168,6 +172,9 @@ class Sam2Backend:
                 images.clear()
 
     def close(self):
+        if getattr(self, "_memory_dtype_hook", None) is not None:
+            self._memory_dtype_hook.remove()
+            self._memory_dtype_hook = None
         try:
             if self._feature_stream is not None:
                 self._feature_stream.synchronize()

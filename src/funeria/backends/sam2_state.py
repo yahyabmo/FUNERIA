@@ -9,6 +9,13 @@ from collections import OrderedDict
 from .sam2_features import Sam2FeatureBank, Sam2FeatureCache
 
 
+def float32_memory_attention(_module, args, kwargs):
+    """SAM2 stocke la mémoire en BF16 ; sans pointeur d'objet concaténé, fp32 échoue."""
+    if "memory" not in kwargs:
+        return None
+    return args, {**kwargs, "memory": kwargs["memory"].float()}
+
+
 def init_from_frames(predictor, images, height: int, width: int, offload_state: bool, *,
                      prefetch_features: bool = False, reverse: bool = False, feature_stream=None,
                      shared_features: Sam2FeatureBank | None = None):
