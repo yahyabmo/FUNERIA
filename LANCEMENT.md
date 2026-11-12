@@ -363,6 +363,35 @@ prédiction à la fois. Les couleurs des labels ne sont pas des scores et la
 carte de désaccord n'est pas une vérité terrain. Pour 640³, elle ajoute
 environ 262 Mo de RAM ; commencer en 2D.
 
+### Tester des prompts SAM2 à la main (Napari)
+
+Cliquer soi-même des points positifs/négatifs ou tracer des boîtes, puis
+segmenter la coupe ou propager en Z avec SAM2.1 (mêmes poids et réglages
+que les campagnes `zeroshot640`). Contrairement à `funeria.visualize`, il
+faut ici SAM2 **et** Napari dans le même environnement (`.venv` + extra
+`visualization`) :
+
+```bash
+.venv/bin/funeria-sam2-napari --region R2 --resolution 640
+.venv/bin/funeria-sam2-napari --region R2 --resolution full   # scanner d'origine
+.venv/bin/funeria-sam2-napari --crop 64:192,192:512,64:384    # crop en coordonnées 640
+```
+
+- `--resolution full` lit `data/SP141_US2187_dataset_initial.tif` et le GT
+  d'origine ; la région 640 est convertie (padding Z 54 / Y 47, pas ≈ 2,84).
+  R2 devient alors 363 × 908 × 908 voxels (≈ 1,5 Go de RAM avec le GT).
+- Dans le panneau « SAM2 manuel » : choisir un n° d'objet, ajouter des points
+  dans « Points positifs » / « Points négatifs » et/ou un rectangle dans
+  « Boîtes », sur la coupe affichée. Un n° = un os ; plusieurs os possibles.
+- « Segmenter la coupe » : coupe seule. « Propager Z− / Z+ » : nombre de
+  coupes choisi de chaque côté. Seuls les prompts de la coupe affichée sont
+  utilisés.
+- Le Dice affiché compare chaque objet au label GT situé sous son premier
+  point positif (sinon le label majoritaire dans la boîte), sur les seules
+  coupes segmentées. C'est un repère, pas le score holdout des campagnes.
+- La barre d'état Napari donne le Z global ; le curseur affiche l'indice
+  dans la région.
+
 ### Renseigner la configuration commune du parcours guidé
 
 Vérifier [configs/experiment.yaml](configs/experiment.yaml). Les valeurs fournies

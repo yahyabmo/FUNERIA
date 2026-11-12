@@ -26,6 +26,7 @@ funeria-demo = "funeria.demo:main"
 funeria-evaluate = "funeria.evaluate:main"
 funeria-analytics = "funeria.analytics:main"
 funeria-visualize = "funeria.visualize:main"
+funeria-sam2-napari = "funeria.interactive.app:main"
 funeria-experiment = "funeria.experiment:main"
 
 [tool.setuptools.packages.find]
