@@ -1,0 +1,20 @@
+# Grille native verifiee localement ; pas de metriques de qualite declarees.
+schema_version: 1
+episode_id: SP141_native_gt_pilot
+specimen_id: SP141_US2187
+volume_id: SP141_US2187_native
+split: development
+spacing_zyx: null
+unit: null
+image:
+  path: ../data/SP141_US2187_dataset_initial.tif
+  axes: ZYX
+  shape_zyx: [1707, 1722, 1816]
+  series: 0
+crop:
+  z: [316, 372]
+  y: [320, 368]
+  x: [850, 898]
+anchor_z: 320
+prompts: prompts.example.json
+annotation: null

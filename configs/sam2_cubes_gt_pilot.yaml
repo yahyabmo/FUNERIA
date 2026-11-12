@@ -1,0 +1,48 @@
+manifest: examples/manifest_SP141_native_pilot.yaml
+output_dir: runs/cubes_gt_pilot
+seed: 0
+export_tiff: true
+initial_masks:
+  path: data/SP141_US2187_masks.tif
+  axes: ZYX
+  shape_zyx: [1707, 1722, 1816]
+  series: 0
+  z: 320
+  labels: [22]
+preprocessing:
+  mode: percentile
+  percentiles: [1, 99]
+  sample_slices: 16
+  pixels_per_slice: 65536
+  seed: 0
+backend:
+  name: sam2
+  checkpoint: checkpoints/sam2.1_hiera_base_plus.pt
+  model_config: configs/sam2.1/sam2.1_hiera_b+.yaml
+  device: cuda
+  precision: float32
+  offload_state: true
+  cache_size: 2
+  prefetch_features: true
+  shared_feature_cache_mb: 4096
+  apply_postprocessing: false
+  memory_attention_kernel: math
+discovery:
+  grid_stride: 8
+  points_per_batch: 4
+  foreground_threshold: 60.0
+  min_area: 16
+  max_area_ratio: 0.5
+  pred_iou_thresh: 0.75
+cubes:
+  size: [24, 48, 48]
+  overlap: [8, 8, 8]
+  axes: [z, y, x]
+  initialization: all_anchors
+  discovery_period: 16
+  discovery_origin_z: 320
+  max_candidates_per_cube: 32
+  max_cubes: 3
+  match_iou: 0.5
+  min_overlap_voxels: 16
+  duplicate_overlap: 0.8
