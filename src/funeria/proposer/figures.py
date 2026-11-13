@@ -15,7 +15,8 @@ def colorize(labels: np.ndarray) -> np.ndarray:
     return lut[labels]
 
 
-def region_figure(name: str, z_global: int | None = None):
+def region_figure(name: str, z_global: int | None = None, extra=()):
+    """`extra` : configs supplémentaires (dossiers de OUT_ROOT/<région>) ajoutées comme panneaux."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -26,7 +27,7 @@ def region_figure(name: str, z_global: int | None = None):
     sl = (z, slice(*crop.y), slice(*crop.x))
     img = np.clip(np.asarray(image[sl]) / 235.0, 0, 1)
     panels = [("Scanner", None), ("GT (tous les os)", np.asarray(gt[sl]))]
-    for cfg in ORDER:
+    for cfg in [*ORDER, *extra]:
         path = OUT_ROOT / name / cfg / "labels.npy"
         if path.exists():
             panels.append((cfg, np.load(path, mmap_mode="r")[zl]))
@@ -45,7 +46,8 @@ def region_figure(name: str, z_global: int | None = None):
             rgba = np.concatenate([colorize(lab), (lab > 0)[..., None] * 0.55], -1)
             ax.imshow(rgba)
         ax.set_title(title, fontsize=11)
-    fig.suptitle(f"{name} — coupe test Z={z} (aucun prompt sur cette coupe)", fontsize=13)
+    note = " (aucun prompt sur cette coupe)" if z in HOLDOUT[name] else ""
+    fig.suptitle(f"{name} — coupe test Z={z}{note}", fontsize=13)
     fig.tight_layout()
     out = OUT_ROOT / "figures"
     out.mkdir(parents=True, exist_ok=True)

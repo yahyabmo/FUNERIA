@@ -3,6 +3,31 @@ from __future__ import annotations
 import numpy as np
 
 LARGE = 1000      # voxels : « gros objets », même seuil que l'analyse des cubes D/E
+SOLID_RADIUS = 3  # voxels (grille 640) : fermeture appliquée à chaque os pour le GT « plein »
+
+
+def solid_labels(gt: np.ndarray, radius: int = SOLID_RADIUS) -> np.ndarray:
+    """GT « plein » : fermeture puis trous bouchés de chaque os, coupe par coupe.
+
+    Le GT des os trabéculaires est ajouré (≈ la moitié des voxels de leur enveloppe) : un U-Net
+    imite cette texture, SAM2 rend des masques pleins. Ne comble que le fond, donc deux os
+    ne fusionnent jamais.
+    """
+    from scipy import ndimage
+    from skimage.morphology import disk
+    out, element = gt.copy(), disk(radius)
+    for label, box in enumerate(ndimage.find_objects(gt), start=1):
+        if box is None:
+            continue
+        window = tuple(slice(max(s.start - radius, 0), s.stop + radius) for s in box[1:])
+        for z in range(box[0].start, box[0].stop):
+            part = gt[(z, *window)] == label
+            if part.any():
+                closed = ndimage.binary_closing(np.pad(part, radius), element)
+                filled = ndimage.binary_fill_holes(closed[radius:-radius, radius:-radius])
+                free = out[(z, *window)]
+                free[filled & (free == 0)] = label
+    return out
 
 
 def _dice(p, g):
