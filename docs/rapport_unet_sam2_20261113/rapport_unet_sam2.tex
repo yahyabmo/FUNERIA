@@ -1,0 +1,839 @@
+% Présentation FUNERIA -- piste « U-Net + SAM2 » : U-Net tous les P plans, prompts SAM2, fusion.
+% Compilation : ./build.sh (pdflatex si disponible, sinon tectonic via pixi)
+% Chiffres : runs/proposer640/<région>/*/result.json et fusion.json (python -m funeria.proposer.run_stride),
+% tableau brut / plein : python -m funeria.proposer.resultats ; run 640³ : runs/proposer640/FULL640/.
+% Figures et statistiques des coupes clés : python docs/rapport_unet_sam2_20261113/generate_figures.py
+\documentclass[aspectratio=169,10pt]{beamer}
+
+\usetheme[progressbar=frametitle,numbering=fraction,sectionpage=none]{metropolis}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[french]{babel}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,shapes.geometric,decorations.pathreplacing,fit}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+% Palette et encadrés repris du point d'avancement du 8 novembre
+\definecolor{fBlue}{HTML}{2A6EB2}
+\definecolor{fInk}{HTML}{23373B}
+\definecolor{fAlert}{HTML}{B24A2A}
+\definecolor{fBg}{HTML}{FAFAFA}
+\definecolor{fMuted}{HTML}{5D6B78}
+\definecolor{fLight}{HTML}{EAF0F6}
+\definecolor{cA}{HTML}{2366A5}
+\definecolor{cB}{HTML}{147D75}
+\definecolor{cC}{HTML}{B4484D}
+\definecolor{cR1}{HTML}{7656A1}
+\definecolor{cR2}{HTML}{147D75}
+\definecolor{cR3}{HTML}{AE671A}
+
+\setbeamercolor{normal text}{fg=fInk,bg=fBg}
+\setbeamercolor{frametitle}{bg=fBlue,fg=white}
+\setbeamercolor{alerted text}{fg=fAlert}
+\setbeamercolor{progress bar}{fg=fBlue!60,bg=fBlue!15}
+\setbeamercolor{block title}{bg=fLight,fg=fInk}
+\setbeamercolor{block body}{bg=fLight!50,fg=fInk}
+\setbeamerfont{frametitle}{size=\large,series=\bfseries}
+\setbeamerfont{block title}{series=\bfseries}
+
+\newcommand{\source}[1]{%
+  \begin{tikzpicture}[remember picture,overlay]
+    \node[anchor=south west,inner sep=0pt,text=fMuted,font=\tiny]
+      at ($(current page.south west)+(0.45cm,0.2cm)$) {#1};
+  \end{tikzpicture}}
+\newcommand{\retenir}[1]{%
+  \begin{tikzpicture}
+    \node[fill=fLight,text width=0.955\textwidth,inner sep=5pt,align=left,font=\small]
+      (r) {\textbf{À retenir.} #1};
+    \draw[fBlue,line width=2pt] (r.north west) -- (r.south west);
+  \end{tikzpicture}}
+\tikzset{arr/.style={-{Stealth[length=2mm]},fBlue,thick},
+         etape/.style={draw=fBlue,fill=white,rounded corners=2pt,align=center},
+         note/.style={text=fMuted,align=left,font=\tiny}}
+
+\title{FUNERIA -- Segmentation des os dans une urne funéraire}
+\subtitle{Piste U-Net + SAM2 : pré-segmentation tous les $P$ plans et fusion des doublons}
+\author{ARNOUD Florian,BEL HAJJAM Yahya,OFFREDO Noe}
+
+\begin{document}
+
+\maketitle
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Rappel}
+\begin{columns}[T]
+\begin{column}{0.47\textwidth}
+\footnotesize
+\begin{itemize}\setlength{\itemsep}{0.25em}
+  \item Objectif : un \textbf{masque 3D et un numéro (ID) par fragment d'os} dans le
+        scanner de l'urne SP141\_US2187 (393 fragments annotés à la main).
+  \item \textbf{SAM2 guidé par l'annotation} (prompts \og oracle\fg{}) : Dice médian par os
+        de 0,56 à 0,64 en R2 et R3, environ 0,20 en R1 (os serrés).
+        La \textbf{boîte} bat le point seul en R1 et R2.
+  \item \textbf{SAM2 en découverte automatique} (grille de points, cubes) :
+        seulement 10 à 16\,\% des gros os retrouvés.
+  \item Conclusion : SAM2 sait \alert{suivre} un os, mais ne sait pas
+        \alert{où} il se trouve.
+\end{itemize}
+\end{column}
+\begin{column}{0.51\textwidth}
+\centering
+\begin{tikzpicture}[font=\scriptsize,
+    src/.style={etape,text width=1.9cm,minimum height=0.75cm},
+    res/.style={align=left,text width=2.15cm}]
+  \node[etape,minimum height=3.2cm,text width=0.9cm,fill=fLight] (sam) at (2.85,-1.2) {\textbf{SAM2}};
+  \node[src] (o) at (0,0) {prompts tirés de l'\textbf{annotation}};
+  \node[src] (g) at (0,-1.2) {\textbf{grille} automatique de points};
+  \node[src,draw=fAlert,very thick,fill=fAlert!6] (u) at (0,-2.4) {prompts posés par un \textbf{U-Net} entraîné};
+  \foreach \n in {o,g,u} \draw[arr] (\n.east) -- (\n.east -| sam.west);
+  \node[res,text=cB] at (4.95,0) {bon suivi, mais impossible sans annotation};
+  \node[res,text=cC] at (4.95,-1.2) {peu d'os retrouvés, beaucoup de bruit};
+  \node[res,text=fAlert] at (4.95,-2.4) {\textbf{cette piste}};
+  \foreach \y in {0,-1.2,-2.4} \draw[arr] (sam.east |- 0,\y) -- (3.75,\y);
+\end{tikzpicture}
+\end{column}
+\end{columns}
+\vspace{0.2em}
+\retenir{Il manque un détecteur d'os automatique pour poser les prompts. Un U-Net
+entraîné sur cette urne peut jouer ce rôle, sans annotation sur la zone traitée.}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Démarche du projet et place de cette piste}
+\centering
+\begin{tikzpicture}[font=\scriptsize,
+    pas/.style={etape,text width=2.05cm,minimum height=1.4cm}]
+  \node[pas] (s1) at (0,0) {\textbf{1. Version 1}\\SAM (2023), coupe par coupe};
+  \node[pas] (s2) at (2.6,0) {\textbf{2. SAM2.1 zéro-shot}\\suivi 3D, prompts oracle ou grille};
+  \node[pas,draw=fAlert,very thick,fill=fAlert!6] (s3) at (5.2,0) {\textbf{3. U-Net + SAM2}\\prompts appris\\[0.1em]{\color{fAlert}\textbf{cette présentation}}};
+  \node[pas] (s4) at (7.8,0) {\textbf{4. Adaptation}\\entraînement léger de SAM2 (LoRA, SANSA)};
+  \node[pas] (s5) at (10.4,0) {\textbf{5. Outil d'aide}\\à l'annotation};
+  \draw[arr] (s1) -- (s2); \draw[arr] (s2) -- (s3); \draw[arr] (s3) -- (s4); \draw[arr] (s4) -- (s5);
+\end{tikzpicture}
+
+\vspace{0.9em}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{L'idée de départ}
+\footnotesize
+Le U-Net segmente bien l'os, mais \alert{découpe un même os en plusieurs morceaux}.
+On s'en sert donc seulement pour \textbf{placer les prompts} (une boîte par morceau)
+sur une coupe toutes les $P$ ; SAM2 suit chaque morceau en 3D ; un post-traitement
+réunit sous \textbf{un seul ID} les morceaux d'un même os.
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{Pourquoi combiner les deux ?}
+\footnotesize
+\textbf{U-Net} : appris sur cette urne, il distingue l'os du sédiment, mais décide
+pixel par pixel, sans notion d'objet.\\[0.2em]
+\textbf{SAM2} : raisonne en objets et les suit d'une coupe à l'autre, mais ne sait
+pas où sont les os. Chacun comble le manque de l'autre.
+\end{block}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Constat de départ : le U-Net trouve l'os, mais le découpe}
+\centering
+\includegraphics[width=0.97\textwidth]{figures/sursegmentation.png}\\[-0.1em]
+{\scriptsize\color{fMuted} R2, coupe clé $Z=132$, zoom. Contour blanc : l'os annoté (rempli).
+Une couleur par ID.}\\[0.4em]
+\begin{columns}[T]
+\begin{column}{0.56\textwidth}
+\centering
+\scriptsize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcccc}
+\toprule
+Région & sections & trouvées & coupées en $\geq 2$ & morceaux/os\\
+\midrule
+R1 & 366 & 272 & 167 (61\,\%) & 2,8\\
+R2 & 275 & 182 & 107 (59\,\%) & 2,6\\
+R3 & 194 & 147 & 92 (63\,\%) & 3,3\\
+\bottomrule
+\end{tabular}\\[0.1em]
+{\tiny\color{fMuted} Sections $\geq 50$ px sur les 16 coupes clés ($P=8$) ; un morceau compte
+s'il est à plus de 50\,\% dans l'os.}
+\end{column}
+\begin{column}{0.42\textwidth}
+\footnotesize
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Définition : la carte de \og c\oe{}ur\fg{} d'un fragment}
+\centering
+\includegraphics[width=0.86\textwidth]{figures/coeur_definition.png}\\[-0.2em]
+{\scriptsize\color{fMuted} Exemple synthétique, 3 fragments A, B, C.}\\[0.2em]
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+\begin{block}{Définition, sur une coupe 2D annotée}
+\scriptsize
+$L(p)$ : fragment du pixel $p$ (0 = fond) ; $F_i = \{p : L(p) = i\}$.
+\begin{enumerate}\setlength{\itemsep}{0pt}
+  \item Contact $C$ : pixels d'os voisins (4-connexité) d'un \emph{autre} fragment, $+1$ pixel.
+  \item Intérieur : $I = \{L > 0\} \setminus C$.
+  \item Distance : $d(p) = \min_{q \notin I} \lVert p - q \rVert_2$.
+  \item C\oe{}ur : $c = d \,/\, \max_{F_i} d$ sur $F_i$ ; 0 sur le fond.
+\end{enumerate}
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{Ce que cela garantit}
+\scriptsize
+\begin{itemize}\setlength{\itemsep}{0pt}
+  \item $c = 1$ au centre de \emph{chaque} fragment, petit (B) ou gros (A) : un seul seuil.
+  \item $c = 0$ au contact : une \alert{vallée} sépare A et B, un seul blob pour $P(\text{os})$.
+  \item C étranglé : col à $c \approx 0{,}32$ $\to$ \alert{2 graines}. La sur-segmentation est
+        en partie dans la définition.
+\end{itemize}
+\end{block}
+\end{column}
+\end{columns}
+\retenir{Le U-Net apprend $c$ comme 2\textsuperscript{e} sortie ; la suite n'utilise que le c\oe{}ur prédit.}
+\source{Calculé avec \texttt{contact\_map} et \texttt{core\_map} (\texttt{proposer/common.py}),
+qui produisent la cible d'entraînement.}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Le pipeline en un schéma}
+\centering
+\begin{tikzpicture}[font=\scriptsize,
+    pas/.style={etape,text width=2.05cm,minimum height=1.3cm},
+    pq/.style={note,text width=2.2cm,anchor=north}]
+  \node[pas] (a) at (0,0) {\textbf{1. U-Net 2.5D}\\sur 1 coupe sur $P$\\$\to$ os + \og c\oe{}ur\fg{}};
+  \node[pas] (b) at (2.6,0) {\textbf{2. Instances 2D}\\graines du c\oe{}ur\\};
+  \node[pas] (c) at (5.2,0) {\textbf{3. Une boîte}\\par instance\\= prompt SAM2};
+  \node[pas] (d) at (7.8,0) {\textbf{4. SAM2 vidéo}\\propagation sur\\$\pm P$ coupes};
+  \node[pas,draw=fAlert,very thick,fill=fAlert!6] (e) at (10.4,0) {\textbf{5. Fusion}\\des doublons\\1 os = 1 ID};
+  \foreach \u/\v in {a/b,b/c,c/d,d/e} \draw[arr] (\u) -- (\v);
+  \node[pq] at ($(a.south)+(0,-0.12)$) {Appris sur cette urne (hors zones de test) : reconnaît l'os.
+    80 coupes 640$^2$ en 4\,s.};
+  \node[pq] at ($(b.south)+(0,-0.12)$) {Le c\oe{}ur sépare deux os qui se touchent. Revers : un os
+    long a plusieurs c\oe{}urs, donc plusieurs morceaux.};
+  \node[pq] at ($(c.south)+(0,-0.12)$) {Prompt le plus contraint : borne l'étendue du masque
+    (pas d'explosion).};
+  \node[pq] at ($(d.south)+(0,-0.12)$) {Rend des objets cohérents en 3D entre deux coupes clés.};
+  \node[pq] at ($(e.south)+(0,-0.12)$) {Recolle les morceaux d'un même os et relie les suivis
+    voisins en $Z$.};
+\end{tikzpicture}
+
+\vspace{1.0em}
+\begin{tikzpicture}[x=0.2cm,font=\scriptsize]
+  \foreach \z in {0,...,39} \fill[fBlue!12] (\z+0.08,0) rectangle (\z+0.92,0.5);
+  \foreach \k in {4,12,20,28,36} {
+    \fill[fAlert!55] (\k+0.08,0) rectangle (\k+0.92,0.5);
+  }
+  \node[anchor=east,text=fMuted] at (-0.2,0.25) {coupes $Z$};
+  \draw[decorate,decoration={brace,amplitude=3pt,mirror},fMuted] (4.5,-0.08) -- (12.5,-0.08)
+    node[midway,below=2pt] {$P=8$};
+  \fill[fAlert!55] (41,0.32) rectangle (41.8,0.62);
+  \node[anchor=west,text=fInk] at (41.9,0.47) {coupe clé : U-Net + prompts};
+  \fill[fBlue!12] (41,-0.12) rectangle (41.8,0.18);
+  \node[anchor=west,text=fInk] at (41.9,0.03) {autres coupes : SAM2 seul};
+\end{tikzpicture}
+
+\vspace{0.6em}
+\retenir{Chaque brique corrige un défaut de l'autre : le U-Net dit où sont les os, SAM2
+fait des objets 3D, la fusion recolle ce que le U-Net a découpé.}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Étape 1 -- Un U-Net 2.5D qui prédit l'os \emph{et} son c\oe{}ur}
+\centering
+\includegraphics[width=0.82\textwidth]{figures/unet_cartes.png}\\[-0.1em]
+{\scriptsize\color{fMuted} R2, $Z=132$. Frontières entre instances : blanches = recollées par la
+fusion \og contact\fg{}, rouges = laissées séparées.}\\[0.35em]
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{Ce que fait le réseau}
+\scriptsize
+\begin{itemize}
+  \item Entrée : 3 coupes voisines $z-1, z, z+1$ (d'où \og 2.5D\fg{}), intensité /235 bornée à $[0,1]$.
+  \item U-Net classique : largeur 32, profondeur 4 (32 $\to$ 512 canaux), BatchNorm.
+  \item 2 sorties : $P(\text{os})$ et le \textbf{c\oe{}ur} ; 80 coupes 640$^2$ en 4\,s sur GPU.
+\end{itemize}
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{Comment il apprend le c\oe{}ur}
+\scriptsize
+Sortie sigmoïde entraînée contre la cible continue $c$ (voir \og Définition\fg{}), en entropie
+croisée de \textbf{poids 2} : c'est la sortie qui découpe les instances. La carte prédite est
+plus lisse que la cible, calculée sur une annotation trouée ; c'est elle qu'on seuille.
+Pourquoi 2.5D plutôt que 3D : léger, rapide, et suffisant pour poser des prompts sur une coupe.
+\end{block}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Entraînement : ne jamais voir les zones d'évaluation}
+\begin{columns}[c]
+\begin{column}{0.4\textwidth}
+\centering
+\begin{tikzpicture}[x=0.0068cm,y=0.0068cm,font=\tiny]
+  \fill[cB!10] (0,0) rectangle (640,640);
+  % bandes de validation : z//16 % 10 == 3
+  \foreach \z in {48,208,368,528} \fill[fBlue!55] (0,\z) rectangle (640,\z+16);
+  % zones de test + marge 16 exclues de la perte
+  \foreach \zi/\za/\xi/\xa/\c/\n in {224/352/160/480/cR1/R1,64/192/64/384/cR2/R2,448/576/160/480/cR3/R3} {
+    \fill[white] (\xi-16,\zi-16) rectangle (\xa+16,\za+16);
+    \draw[\c,densely dashed] (\xi-16,\zi-16) rectangle (\xa+16,\za+16);
+    \fill[\c!25] (\xi,\zi) rectangle (\xa,\za);
+    \draw[\c,thick] (\xi,\zi) rectangle (\xa,\za);
+    \node[text=\c,font=\scriptsize\bfseries] at ({(\xi+\xa)/2},{(\zi+\za)/2}) {\n};
+  }
+  \draw[fInk] (0,0) rectangle (640,640);
+  \node[below] at (320,0) {$X$ (0 $\to$ 640)};
+  \node[left,rotate=90,anchor=south] at (-10,320) {$Z$ (0 $\to$ 640)};
+\end{tikzpicture}\\[0.2em]
+{\tiny
+\tikz\fill[cB!10] (0,0) rectangle (0.25,0.15); entraînement \quad
+\tikz\fill[fBlue!55] (0,0) rectangle (0.25,0.15); validation\\
+\tikz\fill[cR2!25] (0,0) rectangle (0.25,0.15); test (R1--R3) \quad
+\tikz\draw[densely dashed] (0,0) rectangle (0.25,0.15); marge 16 vox.}
+\end{column}
+\begin{column}{0.58\textwidth}
+\scriptsize
+\begin{itemize}\setlength{\itemsep}{0.25em}
+  \item \textbf{Fuite évitée} : R1, R2, R3 et une marge de 16 voxels autour sont
+        \alert{masqués dans la perte}. Le reste de la coupe sert quand même.
+  \item \textbf{Validation} : blocs de 16 coupes tenus à part ($z /\!/ 16 \bmod 10 = 3$) ;
+        400 coupes d'entraînement, 43 de validation.
+  \item \textbf{Perte} : entropie croisée (poids 2 sur le c\oe{}ur) + Dice sur l'os, masquées.
+  \item Patchs 256$^2$, lot de 12, AdamW (lr $10^{-3}$, wd $10^{-4}$), OneCycle, fp16.
+        Augmentations : rotations de 90\textdegree{}, symétrie, intensité $\times 0{,}85$--$1{,}15$, bruit 0,03.
+  \item \textbf{12\,000 itérations en 48,9 min} ; Dice os en validation : \textbf{0,82}.
+\end{itemize}
+\vspace{0.3em}
+\retenir{Prix à payer : le reste du volume a servi à l'entraînement, donc les scores ne se
+mesurent \alert{que sur R1--R3} (y compris pour le run 640$^3$).}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Étape 2 -- Des cartes aux instances, et l'origine des doublons}
+\begin{columns}[T]
+\begin{column}{0.43\textwidth}
+\begin{block}{Règle, sur chaque coupe clé}
+\scriptsize
+\begin{enumerate}
+  \item os = $P(\text{os}) > 0{,}5$ ;
+  \item graines = c\oe{}ur $> 0{,}4$, composantes de $\geq 10$ px ;
+  \item chaque pixel d'os rejoint la graine la plus proche ;
+  \item on garde les instances de $\geq 50$ px.
+\end{enumerate}
+\end{block}
+\scriptsize
+\textbf{Pourquoi des graines} : un seuil sur $P(\text{os})$ collerait tous les os qui se
+touchent en un seul blob. Le c\oe{}ur fournit un point de départ par os.\\[0.3em]
+\textbf{Pourquoi ça sur-segmente} : un os long, courbé ou étranglé a \alert{plusieurs maxima de
+c\oe{}ur} : chacun devient une graine, donc un ID.
+\end{column}
+\begin{column}{0.55\textwidth}
+\centering
+\begin{tikzpicture}[x=0.5cm,y=1.35cm,font=\tiny]
+  % profil le long d'une ligne traversant trois zones
+  \fill[fBlue!8] (0.5,0) rectangle (5.5,1.05);
+  \fill[fBlue!8] (5.5,0) rectangle (9.5,1.05);
+  \fill[cC!8] (9.5,0) rectangle (13,1.05);
+  \draw[->,fMuted] (0,0) -- (13.3,0) node[right] {position};
+  \draw[->,fMuted] (0,0) -- (0,1.2);
+  \draw[densely dashed,fAlert] (0,0.4) -- (13,0.4) node[right,text=fAlert] {0,4};
+  \draw[densely dotted,fMuted] (0,0.15) -- (13,0.15) node[right,text=fMuted] {0,15};
+  % os 1 étranglé : deux bosses, col entre 0,15 et 0,4
+  \draw[cA,very thick] plot[smooth] coordinates {(0.5,0) (1.6,0.7) (2.8,1) (3.6,0.28) (4.4,0.95) (5.3,0.35) (5.5,0)};
+  % os 2 : une bosse
+  \draw[cA,very thick] plot[smooth] coordinates {(5.5,0) (6.6,0.75) (7.5,1) (8.4,0.75) (9.5,0)};
+  % os 3 hors sujet : contact
+  \draw[cA,very thick] plot[smooth] coordinates {(9.5,0) (10.5,0.8) (11.3,1) (12.3,0.6) (13,0)};
+  \foreach \x in {2.8,4.4,7.5,11.3} \fill[fAlert] (\x,1.08) circle (2pt);
+  \node[align=center,text=fInk] at (3,-0.3) {os A (A$_1$, A$_2$), étranglé\\\alert{2 graines $\to$ 2 IDs}};
+  \node[align=center,text=fInk] at (7.5,-0.3) {os B\\1 graine};
+  \node[align=center,text=fInk] at (11.25,-0.3) {os C collé à B\\vallée à 0 : bien séparé};
+  \node[anchor=west,text=cA] at (0.1,1.32) {c\oe{}ur prédit};
+  \node[anchor=east,text=fAlert] at (13,1.32) {$\bullet$ graine};
+\end{tikzpicture}
+
+\vspace{0.6em}
+\scriptsize
+Le même c\oe{}ur sert ensuite à \textbf{recoller} : entre A$_1$ et A$_2$, le col reste au-dessus
+de 0,15, alors qu'entre B et C la vallée tombe à 0.
+Baisser le seuil des graines couperait moins les os longs (le col passerait au-dessus), mais
+collerait aussi des os voisins : on préfère \alert{sur-segmenter puis fusionner}.
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Étape 3 -- Coupes clés : pourquoi faire se chevaucher les suivis}
+\centering
+\begin{tikzpicture}[x=0.38cm,font=\scriptsize]
+  \foreach \z in {0,...,28} {
+    \fill[fBlue!12] (\z+0.06,0) rectangle (\z+0.94,0.45);
+    \node[text=fMuted,font=\tiny] at (\z+0.5,-0.2) {\z};
+  }
+  \foreach \k in {4,12,20} {
+    \fill[fAlert!55] (\k+0.06,0) rectangle (\k+0.94,0.45);
+  }
+  % suivis : clé ± P (P = 8), bornes incluses
+  \fill[cA!30] (0.06,0.75) rectangle (12.94,0.95);  \node[anchor=east,text=cA] at (0,0.85) {suivi de $Z=4$};
+  \fill[cB!30] (4.06,1.1) rectangle (20.94,1.3);    \node[anchor=east,text=cB] at (0,1.2) {suivi de $Z=12$};
+  \fill[cC!30] (12.06,1.45) rectangle (28.94,1.65); \node[anchor=east,text=cC] at (0,1.55) {suivi de $Z=20$};
+  \foreach \k/\c/\y in {4/cA/0.85,12/cB/1.2,20/cC/1.55} \fill[\c] (\k+0.5,\y) circle (2.2pt);
+  \draw[decorate,decoration={brace,amplitude=3pt},fMuted] (12.5,1.75) -- (20.5,1.75)
+    node[midway,above=2pt] {portée $P = 8$ coupes};
+  \draw[decorate,decoration={brace,amplitude=3pt,mirror},fMuted] (12.06,-0.4) -- (12.94,-0.4)
+    node[midway,below=2pt,xshift=-4mm] {3 suivis};
+  \draw[decorate,decoration={brace,amplitude=3pt,mirror},fMuted] (13.06,-0.4) -- (19.94,-0.4)
+    node[midway,below=2pt] {2 suivis};
+\end{tikzpicture}
+
+\vspace{0.1em}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{Les choix}
+\scriptsize
+\begin{itemize}
+  \item Coupes clés : $P/2, P/2 + P, \dots$ (+ la dernière si le reste dépasse $P/2$) ;
+        640$^3$ avec $P = 8$ : \textbf{80 coupes clés}.
+  \item Chaque objet est propagé sur $\pm P$ coupes (option \texttt{--reach}, $= P$ par défaut).
+  \item Toute coupe est vue par 2 suivis (3 pour une coupe clé) : les deux coupes clés qui
+        l'encadrent.
+\end{itemize}
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{Pourquoi ce chevauchement ?}
+\scriptsize
+C'est \textbf{lui qui permet de détecter les doublons} : deux suivis du même os, lancés de
+deux coupes clés voisines, se superposent sur les $P+1$ coupes qui les séparent. Avec une
+portée de $P/2$, les suivis se toucheraient sans se recouvrir : impossible de relier les IDs
+le long de $Z$. Prix : chaque coupe est segmentée deux fois par SAM2.
+\end{block}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Étape 3 bis -- Quel prompt donner à SAM2 ?}
+\centering
+\begin{tikzpicture}[font=\scriptsize]
+  \tikzset{os/.pic={\fill[cB!35,draw=cB] plot[smooth cycle] coordinates
+      {(-0.55,-0.1) (-0.3,0.3) (0.15,0.35) (0.55,0.15) (0.5,-0.25) (0.05,-0.35) (-0.35,-0.35)};}}
+  \foreach \x/\t in {0/point,3.5/boîte + point,7/\textbf{boîte},10.5/masque U-Net} {
+    \pic at (\x,0) {os};
+    \node[below,text=fInk] at (\x,-0.5) {\t};
+  }
+  \fill[fAlert] (0,0) circle (2pt);
+  \draw[fAlert,thick] (2.92,-0.38) rectangle (4.08,0.4); \fill[fAlert] (3.5,0) circle (2pt);
+  \draw[fAlert,very thick] (6.42,-0.38) rectangle (7.58,0.4);
+  \fill[fAlert!45,draw=fAlert,thick] plot[smooth cycle] coordinates
+      {(9.95,-0.1) (10.2,0.3) (10.65,0.35) (11.05,0.15) (11,-0.25) (10.55,-0.35) (10.15,-0.35)};
+  \node[draw=fAlert,very thick,rounded corners=2pt,fit={(6.2,-0.85) (7.8,0.55)},inner sep=0pt] {};
+\end{tikzpicture}
+
+\vspace{0.5em}
+\scriptsize
+\begin{tabular}{>{\raggedright}p{2.1cm}>{\raggedright}p{6.0cm}>{\raggedright\arraybackslash}p{4.4cm}}
+\toprule
+Prompt & Résultat (R2, $P=8$, mêmes 526 candidats) & Décision\\
+\midrule
+point seul & SAM2 \og déborde\fg{} sur les os voisins : \alert{masques géants}. & écarté\\
+boîte + point & implémenté, non évalué dans ce pipeline. & piste ouverte\\
+\textbf{boîte} & \textbf{11/63} gros os (15/65 en GT plein), Dice 0,575, \textbf{876\,s}, 94 IDs,
+  4 fusions abusives. & \textbf{retenu}\\
+masque U-Net & 8/63 (10/65), Dice 0,581, 1795\,s, 80 IDs, 7 fusions abusives. &
+  pas mieux, $2\times$ plus lent\\
+\bottomrule
+\end{tabular}
+
+\vspace{0.6em}
+\retenir{La boîte est le prompt le plus contraint qui reste bon marché : elle borne l'étendue du
+masque. Lui donner le masque du U-Net n'améliore ni le Dice (0,581 contre 0,575) ni le nombre
+d'os retrouvés, et double le temps.}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Étape 4 -- Propagation SAM2 : deux passes par groupe d'objets}
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+\centering
+\begin{tikzpicture}[x=0.36cm,font=\scriptsize]
+  \foreach \z in {0,...,16} \fill[fBlue!12] (\z+0.06,0) rectangle (\z+0.94,0.45);
+  \fill[fAlert!55] (8.06,0) rectangle (8.94,0.45);
+  \node[below,text=fAlert] at (8.5,-0.05) {clé $z$};
+  \node[below,text=fMuted] at (0.5,-0.05) {$z-P$};
+  \node[below,text=fMuted] at (16.5,-0.05) {$z+P$};
+  \draw[-{Stealth[length=2mm]},cB,very thick] (8.5,0.75) -- (16.9,0.75)
+    node[midway,above] {\textbf{1.} passe avant};
+  \draw[-{Stealth[length=2mm]},cC,very thick] (8.5,1.45) -- (0.1,1.45)
+    node[midway,above] {\textbf{2.} passe arrière};
+  \foreach \i in {0,1,2} {
+    \draw[fBlue,fill=white] (1+\i*0.4,-1.3-\i*0.12) rectangle (4+\i*0.4,-0.85-\i*0.12);
+  }
+  \node[anchor=west,align=left,text=fInk] at (5.6,-1.15) {jusqu'à 24 objets d'une même\\coupe clé, suivis ensemble};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.48\textwidth}
+\scriptsize
+\begin{itemize}\setlength{\itemsep}{0.25em}
+  \item \textbf{SAM2.1 Hiera B+}, mode vidéo : les coupes $Z$ jouent le rôle des images.
+  \item SAM2 ne propage que dans un sens depuis l'image du prompt : on lance un clip
+        $[z, z{+}P]$, puis un clip $[z{-}P, z]$ \alert{à l'envers}.
+  \item \textbf{Groupes de $\leq 24$ objets d'une même coupe clé} : même image de départ
+        pour tous, donc une seule propagation par sens. La mémoire de SAM2 grandit avec
+        le nombre d'objets : 24 la borne (pic CUDA mesuré $< 1$\,Go sur RTX 3060).
+\end{itemize}
+\end{column}
+\end{columns}
+
+\vspace{0.7em}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{Stocker sans exploser la RAM}
+\scriptsize
+640$^3$ : 97\,452 couples (objet, coupe). Gardés en entier (640$^2$ en float16),
+ce serait $\approx 80$\,Go. On ne garde que les logits \textbf{rognés à la boîte du masque
+positif}, en float16 (\texttt{TrackStore}).
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{Coût mesuré}
+\scriptsize
+Régions de 128 coupes : R2 (526 boîtes) 876\,s ; R3 (530) 1488\,s ; R1 (841, la plus dense)
+1679\,s. Le U-Net ne coûte presque rien (4\,s pour 80 coupes) : \alert{l'essentiel est SAM2}.
+\end{block}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Étape 5 -- Fusion : deux règles pour dire \og c'est le même os\fg{}}
+\begin{columns}[T]
+\begin{column}{0.49\textwidth}
+\begin{block}{1. Recouvrement (clés voisines)}
+\scriptsize
+\centering
+\begin{tikzpicture}[x=0.3cm,y=0.5cm,font=\tiny]
+  \fill[cA!30] (0,0) rectangle (13,0.5);  \node[anchor=west,text=cA] at (0.2,0.25) {objet $a$ (clé 12)};
+  \fill[cB!30] (6,0.7) rectangle (19,1.2); \node[anchor=east,text=cB] at (18.8,0.95) {objet $b$ (clé 20)};
+  \draw[fAlert,thick,densely dashed] (6,-0.15) rectangle (13,1.35);
+  \node[text=fAlert,below] at (9.5,-0.15) {coupes communes};
+\end{tikzpicture}\\[0.2em]
+\raggedright
+Sur les coupes vues par les deux suivis, cumulées en 3D :
+\textbf{IoU $\geq 0{,}5$} ou \textbf{inclusion du plus petit $\geq 0{,}8$}
+(un morceau d'os contenu dans le masque plus complet d'un autre suivi).
+\end{block}
+\end{column}
+\begin{column}{0.49\textwidth}
+\begin{block}{2. Contact (sur une même coupe clé)}
+\scriptsize
+\centering
+\begin{tikzpicture}[font=\tiny]
+  \fill[cA!35] (0,0) ellipse (0.55 and 0.32); \fill[cB!35] (1.0,0) ellipse (0.5 and 0.3);
+  \draw[cC,very thick] (0.5,-0.22) -- (0.5,0.22);
+  \node[align=center] at (0.5,-0.6) {même os : c\oe{}ur élevé\\sur la frontière $\to$ \textbf{fusion}};
+  \fill[cA!35] (3.2,0) ellipse (0.55 and 0.32); \fill[cC!30] (4.25,0) ellipse (0.5 and 0.3);
+  \draw[fMuted,very thick] (3.75,-0.22) -- (3.75,0.22);
+  \node[align=center] at (3.75,-0.6) {deux os : c\oe{}ur $\approx 0$\\sur la frontière $\to$ \textbf{séparés}};
+\end{tikzpicture}\\[0.2em]
+\raggedright
+Fusion si le c\oe{}ur U-Net moyen sur la frontière commune est \textbf{$\geq 0{,}15$}
+(au moins 3 paires de pixels voisins). \alert{Indispensable} : les masques SAM2 issus de
+boîtes serrées sur deux morceaux voisins \emph{ne se recouvrent pas}.
+\end{block}
+\end{column}
+\end{columns}
+
+\vspace{0.5em}
+\scriptsize
+\retenir{La transitivité est ce qui donne un seul ID à un os sur toute sa hauteur
+\dots{} et c'est aussi ce qui crée des chaînes abusives (diapositive \og limite principale\fg{}).}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Exemple complet sur R2}
+\centering
+\includegraphics[width=0.8\textwidth]{figures/pipeline_R2.png}\\[0.1em]
+{\scriptsize\color{fMuted} En haut, coupe clé $Z=132$ : 50 boîtes (une par morceau U-Net) $\to$ 14 groupes
+après fusion (liens de contact en blanc). En bas, $Z=136$ sans prompt : annotation, U-Net 3D seul,
+pipeline sans fusion, pipeline avec fusion.}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Comment on évalue, et pourquoi un \og GT plein\fg{}}
+\centering
+\includegraphics[width=0.8\textwidth]{figures/gt_plein.png}\\[-0.1em]
+{\scriptsize\color{fMuted} R2, $Z=136$. Os trabéculaire : annotation brute ajourée ; fermée et débouchée,
+sa surface est multipliée par 2,37.}\\[0.3em]
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+\begin{block}{Indicateurs (toute la région, 128 coupes)}
+\scriptsize
+\begin{itemize}
+  \setlength{\itemsep}{0pt}
+  \item \textbf{Os retrouvé} : IoU 3D $\geq 0{,}5$ avec un gros os ($\geq 1000$ voxels).
+  \item \textbf{Fusion abusive} : un ID couvre $\geq 20\,\%$ d'au moins 2 os annotés.
+  \item \textbf{Orphelin} : ID dont la meilleure IoU est $< 0{,}1$.
+  \item \textbf{Dice os} : os contre fond, IDs ignorés.
+\end{itemize}
+\end{block}
+\end{column}
+\begin{column}{0.47\textwidth}
+\begin{block}{Pourquoi un GT plein ?}
+\scriptsize
+L'annotation suit la texture trouée des os spongieux, le U-Net l'imite, mais
+\alert{SAM2 rend des masques pleins}, pénalisés sur le GT brut. GT plein : fermeture (rayon 3)
+puis bouchage, os par os, coupe par coupe ($\times 1{,}70$ voxels en R2, $\times 1{,}98$ en R3).
+On donne \textbf{les deux}.
+\end{block}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Résultats sur R1, R2, R3 ($P = 8$, boîtes, seuils par défaut)}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{llrcccrcc}
+\toprule
+& & & \multicolumn{2}{c}{os retrouvés} & & & \multicolumn{2}{c}{Dice os}\\
+\cmidrule(lr){4-5}\cmidrule(lr){8-9}
+Région & Sortie & IDs & GT brut & GT plein & fusions abusives & orphelins & brut & plein\\
+\midrule
+\color{cR1}\textbf{R1} & U-Net 3D seul & 789 & \textbf{19/67} & \textbf{18/69} & 2 & 695 & \textbf{0,771} & 0,553\\
+ & pipeline sans fusion & 841 & 3/67 & 5/69 & 0 & 746 & 0,478 & 0,438\\
+ & \textbf{pipeline + fusion} & \textbf{215} & 6/67 & 8/69 & 5 & \textbf{178} & 0,478 & 0,438\\
+\midrule
+\color{cR2}\textbf{R2} & U-Net 3D seul & 426 & \textbf{17/63} & 13/65 & 3 & 340 & \textbf{0,686} & 0,559\\
+ & pipeline sans fusion & 525 & 3/63 & 3/65 & 0 & 442 & 0,575 & \textbf{0,573}\\
+ & \textbf{pipeline + fusion} & \textbf{94} & 11/63 & \textbf{15/65} & 4 & \textbf{50} & 0,575 & \textbf{0,573}\\
+\midrule
+\color{cR3}\textbf{R3} & U-Net 3D seul & 463 & \textbf{16/39} & \textbf{13/42} & 0 & 407 & \textbf{0,753} & \textbf{0,569}\\
+ & pipeline sans fusion & 528 & 5/39 & 8/42 & 1 & 473 & 0,531 & 0,543\\
+ & \textbf{pipeline + fusion} & \textbf{127} & 9/39 & 12/42 & 4 & \textbf{92} & 0,531 & 0,543\\
+\bottomrule
+\end{tabular}
+
+\vspace{0.6em}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\scriptsize
+\begin{itemize}
+  \item \textbf{La fusion fait son travail} : 4 à 6 fois moins d'IDs que sans fusion,
+        et 1,5 à 5 fois plus d'os retrouvés.
+  \item Face au U-Net seul : \textbf{4 à 7 fois moins d'orphelins}.
+\end{itemize}
+\end{column}
+\begin{column}{0.48\textwidth}
+\scriptsize
+\begin{itemize}
+  \item Sur GT plein, le pipeline \textbf{rejoint} le U-Net en R2 (15 contre 13) et R3
+        (12 contre 13), \alert{pas en R1} (8 contre 18), la région la plus dense.
+  \item Sur GT brut, le U-Net 3D reste devant.
+\end{itemize}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Résultats en un coup d'\oe{}il}
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+\centering
+{\small\textbf{Nombre d'IDs rendus}}\\[0.2em]
+\begin{tikzpicture}
+\begin{axis}[ybar,width=7.2cm,height=5.0cm,bar width=6pt,
+    symbolic x coords={R1,R2,R3},xtick=data,ymin=0,ymax=980,
+    ylabel={IDs},ylabel style={font=\scriptsize},
+    tick label style={font=\scriptsize},
+    nodes near coords,nodes near coords style={font=\tiny,rotate=90,anchor=west},
+    legend style={font=\tiny,at={(0.5,1.02)},anchor=south,legend columns=2,draw=none,fill=none},
+    enlarge x limits=0.25]
+\addplot[fill=fMuted!45,draw=fMuted] coordinates {(R1,91) (R2,84) (R3,83)};
+\addplot[fill=cA!60,draw=cA] coordinates {(R1,789) (R2,426) (R3,463)};
+\addplot[fill=cC!45,draw=cC] coordinates {(R1,841) (R2,525) (R3,528)};
+\addplot[fill=cB!70,draw=cB] coordinates {(R1,215) (R2,94) (R3,127)};
+\legend{os annotés,U-Net 3D seul,sans fusion,\textbf{avec fusion}}
+\end{axis}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.5\textwidth}
+\centering
+{\small\textbf{Gros os retrouvés (GT plein)}}\\[0.2em]
+\begin{tikzpicture}
+\begin{axis}[ybar,width=7.2cm,height=5.0cm,bar width=8pt,
+    symbolic x coords={R1,R2,R3},xtick=data,ymin=0,ymax=24,
+    ylabel={os retrouvés},ylabel style={font=\scriptsize},
+    tick label style={font=\scriptsize},
+    nodes near coords,nodes near coords style={font=\tiny},
+    point meta=explicit symbolic,
+    legend style={font=\tiny,at={(0.5,1.02)},anchor=south,legend columns=3,draw=none,fill=none},
+    enlarge x limits=0.25]
+\addplot[fill=cA!60,draw=cA] coordinates {(R1,18) [18/69] (R2,13) [13/65] (R3,13) [13/42]};
+\addplot[fill=cC!45,draw=cC] coordinates {(R1,5) [5] (R2,3) [3] (R3,8) [8]};
+\addplot[fill=cB!70,draw=cB] coordinates {(R1,8) [8] (R2,15) [15/65] (R3,12) [12/42]};
+\legend{U-Net 3D seul,sans fusion,\textbf{avec fusion}}
+\end{axis}
+\end{tikzpicture}
+\end{column}
+\end{columns}
+\vspace{0.3em}
+\retenir{La fusion ramène le nombre d'IDs près du nombre d'os réels (sans l'atteindre). Les os
+retrouvés montent fortement avec elle, mais le pipeline n'égale le U-Net seul qu'en R2 et R3.}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Où se perd la qualité ? Pas dans la propagation}
+\begin{columns}[T]
+\begin{column}{0.52\textwidth}
+\centering
+{\small\textbf{Dice os selon la distance à la coupe clé}}\\[0.1em]
+\begin{tikzpicture}
+\begin{axis}[width=7.4cm,height=5.2cm,xmin=-0.2,xmax=4.2,ymin=0.4,ymax=0.93,
+    xtick={0,1,2,3,4},xlabel={distance à la coupe clé (coupes)},
+    ylabel={Dice os (GT brut)},label style={font=\scriptsize},tick label style={font=\scriptsize},
+    legend style={font=\tiny,at={(0.5,0.98)},anchor=north,legend columns=3,fill=white,draw=none},
+    mark size=1.6pt]
+\addplot[cR1,thick,mark=*] coordinates {(0,.501) (1,.477) (2,.478) (3,.471) (4,.470)};
+\addplot[cR1,densely dashed,mark=none] coordinates {(0,.770) (1,.771) (2,.771) (3,.770) (4,.770)};
+\addplot[cR2,thick,mark=*] coordinates {(0,.577) (1,.578) (2,.574) (3,.574) (4,.573)};
+\addplot[cR2,densely dashed,mark=none] coordinates {(0,.688) (1,.689) (2,.687) (3,.685) (4,.677)};
+\addplot[cR3,thick,mark=*] coordinates {(0,.551) (1,.535) (2,.529) (3,.523) (4,.521)};
+\addplot[cR3,densely dashed,mark=none] coordinates {(0,.749) (1,.753) (2,.754) (3,.754) (4,.749)};
+\legend{R1 pipeline,R1 U-Net 3D,R2 pipeline,R2 U-Net 3D,R3 pipeline,R3 U-Net 3D}
+\end{axis}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.46\textwidth}
+\scriptsize
+\textbf{1. La propagation tient} : entre la coupe clé et 4 coupes plus loin, le Dice perd
+au plus 0,03. SAM2 ne \og dérive\fg{} pas sur $\pm 4$ coupes.\\[0.5em]
+\textbf{2. La perte est déjà sur la coupe clé} :\\[0.2em]
+\begin{tabular}{lccc}
+\toprule
+coupes clés & R1 & R2 & R3\\
+\midrule
+Dice os du U-Net & 0,79 & 0,70 & 0,76\\
+Dice des instances & 0,47 & 0,60 & 0,56\\
+\quad précision & 0,87 & 0,79 & 0,83\\
+\quad rappel & \alert{0,32} & \alert{0,49} & \alert{0,42}\\
+\bottomrule
+\end{tabular}\\[0.4em]
+Ce que les instances prennent est juste (précision $\geq 0{,}79$), mais \alert{une partie de
+l'os détecté n'a aucune graine} (c\oe{}ur $< 0{,}4$).
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Limite principale : la fusion transitive fait des chaînes}
+\begin{columns}[T]
+\begin{column}{0.56\textwidth}
+\centering
+\includegraphics[width=\textwidth]{figures/geant_R2.png}\\[-0.1em]
+{\tiny\color{fMuted} R2 : le plus gros ID (orange), projeté sur $Z$ puis sur la coupe 136 ;
+contours : les 11 os annotés qu'il couvre à $\geq 20\,\%$.}
+\end{column}
+\begin{column}{0.42\textwidth}
+\scriptsize\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lccc}
+\toprule
+plus gros ID & R1 & R2 & R3\\
+\midrule
+voxels & 746\,525 & 408\,332 & 485\,406\\
+part de l'os prédit & 28\,\% & 34\,\% & 28\,\% \\
+os annotés couverts & 13 & 11 & 6\\
+\bottomrule
+\end{tabular}\\[0.5em]
+\textbf{Mécanisme} : l'union est transitive. Il suffit d'un lien faux (par exemple un contact
+juste au-dessus de 0,15 entre deux os, ou un masque SAM2 qui déborde sur le voisin) pour que
+deux chaînes entières se rejoignent. Le plus gros groupe réunit 231 / 181 / 139 boîtes (R1 / R2 / R3).\\[0.4em]
+\textbf{Conséquence} : un tiers de l'os prédit peut tomber dans \alert{un seul ID}.
+Les fusions abusives comptées (4--5 par région) sous-estiment donc le problème.
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Idées essayées et écartées (et pourquoi)}
+\centering
+\scriptsize
+\begin{tabular}{>{\raggedright}p{2.8cm}>{\raggedright}p{5.1cm}>{\raggedright\arraybackslash}p{3.3cm}}
+\toprule
+Idée & Ce qui s'est passé & Décision\\
+\midrule
+Prompt \textbf{point} seul & masques géants qui avalent les os voisins & écarté\\
+Prompt \textbf{masque U-Net} & R2 : 8/63 contre 11/63, Dice 0,581 contre 0,575, 1795\,s contre 876\,s
+  & écarté : pas mieux, $2\times$ plus lent\\
+\textbf{Hybride} : SAM2 $\cap$ os U-Net & R2 : 17/63 (contre 11/63), mais R3 : 10/39 (contre 9/39) &
+  gain inégal, non intégré\\
+Fusion \textbf{hiérarchique} des groupes & aucun gain mesuré & retirée du code\\
+Recouvrement \textbf{seul} (sans contact) & sur les planches, les morceaux voisins d'une même
+  coupe clé restaient séparés : leurs masques ne se recouvrent pas & ajout de la règle de contact\\
+Fusion \textbf{oracle} (avec l'annotation, R2) & 23/63 : borne haute indicative de ce qu'une
+  fusion parfaite apporterait & sert de repère\\
+\bottomrule
+\end{tabular}
+
+\vspace{0.8em}
+\retenir{L'écart entre 11/63 (fusion actuelle) et 23/63 (fusion oracle) montre que
+\alert{la fusion est le levier principal} : beaucoup de masques SAM2 sont corrects, ce sont
+leurs IDs qui sont mal regroupés.}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Bilan de la piste U-Net + SAM2}
+\begin{columns}[T]
+\begin{column}{0.32\textwidth}
+\begin{block}{Résultats}
+\scriptsize
+\begin{itemize}\setlength{\itemsep}{0.15em}
+  \item Pipeline \textbf{automatique} : ni prompt ni annotation sur la zone traitée.
+  \item Fusion : IDs $\div$ 4 à 6 ; orphelins $\div$ 4 à 7 face au U-Net seul.
+  \item GT plein : au niveau du U-Net en R2 (15/65) et R3 (12/42).
+\end{itemize}
+\end{block}
+\end{column}
+\begin{column}{0.32\textwidth}
+\begin{block}{Limites}
+\scriptsize
+\begin{itemize}\setlength{\itemsep}{0.15em}
+  \item \alert{Chaînes transitives} : le plus gros ID = 28 à 34\,\% de l'os prédit.
+  \item \alert{Os sans graine} : instances = 32 à 49\,\% de l'os des coupes clés.
+  \item R1 dense : 8/69 contre 18/69 (U-Net seul).
+  \item Seuils réglés sur R2, $P = 8$ seul ; scores sur R1--R3 seulement.
+\end{itemize}
+\end{block}
+\end{column}
+\begin{column}{0.32\textwidth}
+\begin{block}{Prochaines étapes}
+\scriptsize
+\begin{itemize}\setlength{\itemsep}{0.15em}
+  \item \textbf{Fusion gardée} : interdire les liens entre morceaux séparés par une vallée
+        de c\oe{}ur $\approx 0$ (\og cannot-link\fg{}).
+  \item \textbf{Os sans graine} : un prompt par zone d'os U-Net sans instance.
+  \item Balayer $P$ (4, 16), boîte + point, seuils.
+  \item Variante : masques U-Net, SAM2 seulement pour relier les IDs en $Z$.
+\end{itemize}
+\end{block}
+\end{column}
+\end{columns}
+\vspace{0.6em}
+\retenir{Le U-Net trouve les os, SAM2 en fait des objets 3D, la fusion recolle les morceaux.
+Le point faible n'est plus SAM2 mais \alert{la décision de fusion} : c'est là que se joue la suite,
+avant l'adaptation de SAM2 (étape 4).}
+\end{frame}
+
+\end{document}
