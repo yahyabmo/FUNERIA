@@ -392,6 +392,149 @@ faut ici SAM2 **et** Napari dans le même environnement (`.venv` + extra
 - La barre d'état Napari donne le Z global ; le curseur affiche l'indice
   dans la région.
 
+### Pré-segmenter avec un U-Net tous les P plans, puis SAM2
+
+Le U-Net repère bien les os mais les **sur-segmente** (un os en plusieurs
+fragments). Ce parcours l'utilise pour générer les prompts : un plan sur `P`
+(paramétrable), chaque fragment devient une boîte SAM2, propagée de `P` plans de
+part et d'autre ; les fragments qui décrivent le même os sont ensuite fusionnés
+sous **un seul ID**.
+
+Les poids du U-Net ne sont pas distribués (`runs/` est ignoré par git) : les
+entraîner une fois (≈ 50 min sur RTX 3060 ; R1-R3 et une marge de 16 voxels
+sont exclues de l'entraînement, elles servent d'évaluation) :
+
+```bash
+.venv/bin/python -m funeria.proposer.unet --steps 12000 --batch 12
+```
+
+Puis, depuis la racine V2 (≈ 15 à 25 min par région sur RTX 3060, l'essentiel
+pour SAM2) :
+
+```bash
+.venv/bin/python -m funeria.proposer.run_stride --region R2 --step 8
+.venv/bin/python -m funeria.proposer.run_stride --crop 64:192,192:512,64:384 --step 16  # sans GT
+```
+
+| Option | Défaut | Fonction |
+|---|---|---|
+| `--step P` | 8 | Le U-Net segmente 1 plan sur P ; plus petit = plus de prompts, chacun propagé moins loin. |
+| `--prompt` | `box` | `box`, `box_point`, `mask` ou `point` (un point seul donne des masques géants : à éviter). |
+| `--reach` | P | Plans propagés de part et d'autre de chaque plan clé. |
+| `--core-threshold` | 0,4 | Seuil du canal « cœur » du U-Net : plus bas = plus d'os trouvés mais plus de fragments. |
+| `--merge-contact` | 0,15 | Seuil de fusion par contact (ci-dessous) ; au-dessus de 1, désactivé. |
+| `--merge-iou`, `--merge-contain` | 0,5 ; 0,8 | Seuils de fusion par recouvrement (ci-dessous) ; au-dessus de 1, désactivés. |
+| `--no-eval`, `--no-figure` | | Sautent l'évaluation GT (R1-R3 uniquement) ou les figures. |
+
+Deux critères de fusion s'ajoutent (union transitive, le plus petit ID est gardé) :
+
+1. **Contact** : deux fragments voisins sur un même plan clé, dont le cœur U-Net
+   moyen sur la frontière commune est ≥ `--merge-contact`. Le cœur s'effondre
+   entre deux os distincts qui se touchent ; il reste élevé quand le U-Net coupe
+   un os en deux. Les masques SAM2 posés sur des boîtes serrées ne se recouvrent
+   pas, ce critère est donc le seul à relier des fragments d'un même plan.
+2. **Recouvrement** : deux objets suivis depuis des plans clés voisins dont les
+   masques SAM2 se recouvrent (IoU ≥ `--merge-iou`) ou dont le plus petit est
+   inclus dans l'autre (≥ `--merge-contain`), sur les plans couverts par les deux.
+
+Sorties dans `runs/proposer640/<région>/` : `unet_p<P>_<prompt>/` (fusionné :
+`labels.npy`, `result.json`, `fusion.json` = candidats, groupes et contacts),
+`..._sans_fusion/` (un ID par fragment), `unet3d_reference/` (U-Net seul, sur
+tous les plans, sans SAM2), puis deux figures dans `runs/proposer640/figures/` :
+la comparaison classique et la planche `<région>_<config>_pipeline.png` (prompts,
+liens de contact et groupes sur un plan clé ; comparaison sur un plan sans prompt).
+Le Dice et le décompte des os GT portent sur toute la région, plans clés compris
+(1 plan sur P) ; `result.json` contient aussi le Dice des seuls plans sans prompt
+(`holdout_slices`), quasi identique. La planche se régénère sans recalcul :
+`python -m funeria.proposer.figures_stride --region R2 --step 8 --z-key 132 --z-other 136`.
+
+#### Résultats (P = 8, `box`, seuils par défaut)
+
+`python -m funeria.proposer.resultats --region R2` (idem R1, R3) tabule toutes les
+sorties d'une région ; `run_stride` l'affiche aussi en fin de run. « Os retrouvé » :
+IoU ≥ 0,5 avec un os GT de plus de 1000 voxels. « GT plein » : le même GT dont chaque
+os est fermé puis débouché (rayon 3, coupe par coupe).
+
+| Région | Sortie | Objets | Os retrouvés | Os retrouvés (GT plein) | Dice | Dice (GT plein) |
+|---|---|---|---|---|---|---|
+| R1 | U-Net 3D seul (toutes les coupes) | 789 | 19/67 | 18/69 | 0,771 | 0,553 |
+| R1 | pipeline sans fusion | 841 | 3/67 | 5/69 | 0,478 | 0,438 |
+| R1 | **pipeline + fusion** | 215 | 6/67 | 8/69 | 0,478 | 0,438 |
+| R2 | U-Net 3D seul | 426 | 17/63 | 13/65 | 0,686 | 0,559 |
+| R2 | pipeline sans fusion | 525 | 3/63 | 3/65 | 0,575 | 0,573 |
+| R2 | **pipeline + fusion** | 94 | 11/63 | 15/65 | 0,575 | 0,573 |
+| R3 | U-Net 3D seul | 463 | 16/39 | 13/42 | 0,753 | 0,569 |
+| R3 | pipeline sans fusion | 528 | 5/39 | 8/42 | 0,531 | 0,543 |
+| R3 | **pipeline + fusion** | 127 | 9/39 | 12/42 | 0,531 | 0,543 |
+
+- La fusion fait ce qui est demandé : 4 à 6 fois moins d'objets qu'avec un ID par
+  fragment, et 1,5 à 5 fois plus d'os retrouvés.
+- Contre le GT, le pipeline ne bat pas encore le U-Net 3D seul. Une part de l'écart
+  tient au GT : celui des os trabéculaires est ajouré (le combler double presque ses
+  voxels : ×1,7 sur R2, ×2,0 sur R3), le U-Net en imite la texture, SAM2 rend des
+  masques pleins. Contre le GT plein, le pipeline rejoint le U-Net sur R2 (15 contre 13)
+  et R3 (12 contre 13), mais pas sur R1 (8 contre 18), la région la plus dense (41 à 73
+  fragments par plan clé).
+- Le Dice de SAM2 ne dépend pas de la distance au plan clé (R2 : 0,577 sur un plan clé,
+  0,573 à 4 plans) : la propagation n'est pas en cause, le masque posé sur la boîte
+  est moins fidèle que celui du U-Net. Un prompt `mask` (le masque U-Net lui-même) ne
+  fait pas mieux (R2 : 8/63 et 10/65 contre 11/63 et 15/65).
+- Limites : seuils réglés sur R2 ; des os, surtout les gros os trabéculaires, restent
+  coupés en plusieurs ID (cf. planches) ; seul P = 8 a été essayé (n/P plans clés
+  propagés chacun sur 2P plans : le coût SAM2 devrait varier peu avec P, non mesuré).
+
+#### Passage au volume entier 640³
+
+```bash
+.venv/bin/python -m funeria.proposer.run_stride --full --step 8 --prompt box --unet-batch 2
+```
+
+Le calcul utilise les **640 plans entiers de 640 × 640 pixels**, sans tuilage XY :
+80 plans U-Net, propagation SAM2 bornée à ±8 plans, puis fusion transitive des
+identifiants sur tout Z (pas de renumérotation indépendante par fenêtre).
+`--unet-batch 2` limite la mémoire de l'inférence U-Net ; `--group-size 24`
+borne le nombre d'objets simultanément suivis par SAM2. Les pistes rognées
+s'accumulent néanmoins en RAM avant la fusion : ce n'est pas un streaming à
+mémoire constante, ni une validation de la résolution native.
+
+Les sorties sont dans `runs/proposer640/FULL640/unet_p8_box/`, avec les mêmes
+étiquettes fusionnées et l'ablation voisine `unet_p8_box_sans_fusion/`.
+Chaque lancement (région, crop ou volume entier) enregistre en plus :
+
+- `parameters.json` : paramètres exacts ;
+- `run_status.json` : PID, état `running`, `completed` ou `failed` et erreur éventuelle ;
+- `progress.json` : phase courante ; pendant SAM2, groupes terminés/total,
+  temps écoulé, estimation indicative du temps restant, RSS et pics CUDA ;
+- `resources.json` : temps mural total, pic RSS échantillonné et pics de mémoire
+  CUDA allouée/réservée par PyTorch (pas la VRAM totale de la machine).
+
+Le journal reste `runs/proposer640/stride.log`. Les étiquettes ne sont écrites
+qu'après la propagation et la fusion ; une interruption ne permet pas de reprendre
+au dernier groupe. Ne pas relancer simultanément la même configuration : elle
+réutilise le même dossier.
+
+À la fin de `--full`, `scale_report.json` mesure les étendues des ID en Z, les
+trous internes et les objets dépassant une fenêtre de propagation. Cela vérifie
+une continuité **structurelle**, sans garantir qu'un ID correspond à un seul os.
+La qualité (GT brut et plein, Dice sur plans sans prompt et selon leur distance
+au plan clé) est évaluée uniquement sur **R1-R3**, exclues de l'entraînement.
+Le reste du volume a servi à entraîner le U-Net : son score ne constituerait pas
+un test indépendant. `--no-eval` conserve le bilan structurel sans GT.
+Le bilan se recalcule sans modèles :
+
+```bash
+.venv/bin/python -m funeria.proposer.scale_report runs/proposer640/FULL640/unet_p8_box
+```
+
+Contrôle préalable mesuré sur RTX 3060 (P = 8, `box`, batch U-Net = 2) :
+sur Z `[128,144)`, en largeur complète 640 × 640, les 245 candidats deviennent
+92 ID après fusion ; 35 groupes relient les deux plans clés. Les masques avant/après
+fusion couvrent exactement le même avant-plan. Temps total : **274,6 s**, pic RAM
+**2,06 Gio**, pic CUDA alloué **0,94 Gio** (réservé **1,36 Gio**).
+Ce contrôle valide le calcul en largeur complète et un raccord entre fenêtres,
+pas encore la continuité sur les 640 plans. Le prétest U-Net du volume entier
+produit 5 414 candidats sur 80 plans clés, soit 258 groupes SAM2.
+
 ### Renseigner la configuration commune du parcours guidé
 
 Vérifier [configs/experiment.yaml](configs/experiment.yaml). Les valeurs fournies
