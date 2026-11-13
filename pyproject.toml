@@ -18,6 +18,8 @@ plots = ["matplotlib>=3.8"]
 visualization = ["napari[pyqt6]>=0.5"]
 # Installer PyTorch adapté à votre matériel avant SAM : voir docs/INSTALLATION.md.
 lora = ["torch>=2.5.1"]
+# Proposeur U-Net + SAM2 (funeria.proposer) : PyTorch installé au préalable, comme pour lora.
+proposer = ["scikit-image>=0.22", "torch>=2.5.1"]
 
 [project.scripts]
 funeria-predict = "funeria.predict:main"

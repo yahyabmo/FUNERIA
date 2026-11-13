@@ -135,7 +135,7 @@ sans compilation de l'extension CUDA facultative.
 Installer ensuite toutes les bibliothèques du projet en une commande :
 
 ```bash
-.venv/bin/python -m pip install -e ".[dev,workflow,tracking,plots,visualization,lora]"
+.venv/bin/python -m pip install -e ".[dev,workflow,tracking,plots,visualization,lora,proposer]"
 ```
 
 | Groupe | Bibliothèques déclarées directement |
@@ -147,6 +147,7 @@ Installer ensuite toutes les bibliothèques du projet en une commande :
 | `plots` | Matplotlib >=3.8 |
 | `visualization` | napari[pyqt6] >=0.5 |
 | `lora` | PyTorch >=2.5.1, installé au préalable selon le matériel |
+| `proposer` | scikit-image >=0.22, PyTorch >=2.5.1 : U-Net + SAM2 de `funeria.proposer` |
 
 Pip résout aussi les dépendances transitives. La source de vérité reste
 [pyproject.toml](../pyproject.toml) ; cette liste n'est pas un lockfile.
@@ -206,7 +207,7 @@ d'intégration sont détaillés dans le relevé ci-dessous, sections 2 et 4.
 ```bash
 .venv/bin/python -m pip check
 .venv/bin/python -c \
-  'import funeria, numpy, tifffile, PIL, yaml, psutil, scipy, pytest, hydra, omegaconf, mlflow, matplotlib, napari, torch, torchvision; from qtpy import API_NAME; print("Imports OK | Qt", API_NAME)'
+  'import funeria, numpy, tifffile, PIL, yaml, psutil, scipy, skimage, pytest, hydra, omegaconf, mlflow, matplotlib, napari, torch, torchvision; from qtpy import API_NAME; print("Imports OK | Qt", API_NAME)'
 .venv/bin/python -m pytest -q
 ```
 

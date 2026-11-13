@@ -69,7 +69,7 @@ l'interpréteur de cet environnement.
 Les fichiers réutilisent [pyproject.toml](pyproject.toml) et les dépendances du
 paquet SAM2 plutôt que dupliquer leurs listes. Ce ne sont pas des lockfiles :
 les versions minimales ne figent pas toutes les versions transitives.
-Les extras `plots`, `tracking` et `lora` restent facultatifs.
+Les extras `plots`, `tracking`, `lora` et `proposer` restent facultatifs.
 
 ## 2. Premier lancement sans GPU
 
@@ -399,6 +399,10 @@ fragments). Ce parcours l'utilise pour générer les prompts : un plan sur `P`
 (paramétrable), chaque fragment devient une boîte SAM2, propagée de `P` plans de
 part et d'autre ; les fragments qui décrivent le même os sont ensuite fusionnés
 sous **un seul ID**.
+
+Prérequis : l'environnement complet `.venv` avec PyTorch, SAM2 et le checkpoint
+SAM2.1 Base+, plus les extras `proposer` (scikit-image) et `plots` (figures) ; voir
+[l'installation complète](docs/INSTALLATION.md#3-environnement-de-développement-complet).
 
 Les poids du U-Net ne sont pas distribués (`runs/` est ignoré par git) : les
 entraîner une fois (≈ 50 min sur RTX 3060 ; R1-R3 et une marge de 16 voxels

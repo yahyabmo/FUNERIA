@@ -54,6 +54,10 @@ Pour ouvrir une run déjà calculée dans Napari, avec ses supports/cubes réels
   filtres explicites et union NumPy/TIFF ; aucun état vidéo accumulé.
 - Lanceur d'expériences : sélection de région et d'objets, préparation des prompts,
   exécution d'un cas ou d'une campagne de variantes.
+- [Proposeur U-Net + SAM2](LANCEMENT.md#pré-segmenter-avec-un-u-net-tous-les-p-plans-puis-sam2) :
+  un U-Net segmente un plan sur P, chaque fragment devient une boîte SAM2 propagée,
+  puis les doublons sont fusionnés sous un seul ID ; visualisation Napari dédiée et
+  [rapport du 13 novembre](docs/presentations/rapport_unet_sam2_FUNERIA.pdf).
 - Export des masques et instances en NumPy/TIFF, métriques globales et par coupe.
 - Traçabilité locale des paramètres, versions, ressources et erreurs ; MLflow facultatif.
 - Briques LoRA disponibles, sans chaîne complète d'entraînement SAM.
