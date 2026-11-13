@@ -13,6 +13,7 @@ CONTEXT = 1                     # coupes voisines de part et d'autre (entrée 2.
 HOLDOUT = {"R1": list(range(232, 352, 16)), "R2": list(range(72, 192, 16)),
            "R3": list(range(456, 576, 16))}
 OUT_ROOT = ROOT / "runs" / "proposer640"
+REFERENCE = "unet3d_reference"  # run du U-Net seul (instances 3D, toutes coupes), sans SAM2
 
 
 def volumes():

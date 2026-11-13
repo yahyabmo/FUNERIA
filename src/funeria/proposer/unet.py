@@ -91,14 +91,17 @@ def loss_fn(logits, tgt, valid):
 
 
 @torch.no_grad()
-def predict_region(model, image, crop, context=32, device="cuda", batch=8) -> np.ndarray:
-    """Probabilités [2, Z, Y, X] (os, cœur de fragment) sur le crop, avec contexte XY."""
+def predict_region(model, image, crop, context=32, device="cuda", batch=8, zs=None) -> np.ndarray:
+    """Probabilités [2, Z, Y, X] (os, cœur de fragment) sur le crop, avec contexte XY.
+
+    `zs` : coupes globales à prédire (par défaut toutes celles du crop) ; l'axe Z suit cet ordre.
+    """
     y0, y1 = max(0, crop.y[0] - context), min(SHAPE[1], crop.y[1] + context)
     x0, x1 = max(0, crop.x[0] - context), min(SHAPE[2], crop.x[1] + context)
     ph, pw = (-(y1 - y0)) % 16, (-(x1 - x0)) % 16
-    out = np.zeros((2, *crop.shape), np.float32)
+    zs = list(range(*crop.z)) if zs is None else list(zs)
+    out = np.zeros((2, len(zs), *crop.shape[1:]), np.float32)
     model.eval()
-    zs = list(range(*crop.z))
     for start in range(0, len(zs), batch):
         chunk = zs[start:start + batch]
         x = np.stack([np.clip(np.stack([np.asarray(image[min(max(z + d, 0), SHAPE[0] - 1), y0:y1, x0:x1])
