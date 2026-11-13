@@ -448,6 +448,22 @@ Le Dice et le décompte des os GT portent sur toute la région, plans clés comp
 (`holdout_slices`), quasi identique. La planche se régénère sans recalcul :
 `python -m funeria.proposer.figures_stride --region R2 --step 8 --z-key 132 --z-other 136`.
 
+Pour parcourir ces sorties dans Napari, sans recharger aucun modèle (l'environnement
+`.venv-napari` suffit) :
+
+```bash
+.venv-napari/bin/python -m funeria.proposer.napari_view --region R2
+.venv-napari/bin/python -m funeria.proposer.napari_view --region R2 --config unet_p8_mask --z 136
+```
+
+Couches : scanner, GT, U-Net seul, U-Net + SAM2 sans fusion et fusionné, carte
+d'erreurs face au GT (rouge = os manqué, jaune = faux positif) et, sur les plans
+clés, les détections U-Net (boîtes) et leurs points intérieurs, annotés par groupe
+de fusion. Le bandeau indique si le plan affiché est un plan clé ou propagé.
+`--region` accepte R1-R3, `FULL640` ou un dossier `crop_...` ; `--no-errors` évite
+de calculer la carte d'erreurs (RAM, notamment sur `FULL640`) ; `--check-only`
+affiche le résumé des runs sans ouvrir de fenêtre.
+
 #### Résultats (P = 8, `box`, seuils par défaut)
 
 `python -m funeria.proposer.resultats --region R2` (idem R1, R3) tabule toutes les
