@@ -41,3 +41,11 @@ Ordre : protocole, puis A, B, C, D. Chaque option est mesurée contre la même r
 ## Journal
 
 - 10/12 : reproduction (tableau ci-dessus), protocole fixé.
+- 10/12 : diagnostic de la fusion sur R2 (`python -m funeria.proposer.diag_fusion --region R2`).
+  - Fusion actuelle 12/63 os, sans fusion 3/63, **fusion oracle 23/63** : une fusion parfaite
+    doublerait le score ; les 40 os restants dépendent de la qualité des morceaux (options B, D).
+  - Liens de contact : 160 justes pour 3 faux, la règle actuelle est bonne.
+  - Paires éloignées d'une même coupe clé : 461 sont le même os (os courbés, os poreux coupés en
+    plusieurs instances) contre 6289 os différents. Une interdiction stricte bloquerait ces 461
+    recollages justes, et l'écart en pixels ne les sépare pas nettement. L'interdiction sera donc
+    souple (réglable), avec des liens traités du plus sûr au moins sûr.
