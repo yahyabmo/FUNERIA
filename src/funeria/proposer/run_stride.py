@@ -19,7 +19,7 @@ from ..interactive.engine import load_backend
 from ..interactive.volumes import REGIONS, ROOT, load_region, parse_crop
 from . import unet
 from .common import HOLDOUT, OUT_ROOT, REFERENCE, SHAPE, volumes
-from .contact import contact_links
+from .contact import cannot_links, contact_links
 from .evaluate import evaluate
 from .instances import unet_instances
 from .run_night import Log
@@ -83,13 +83,21 @@ def run_region(args, name, crop, backend, log, progress=None) -> list[str]:
         links = contact_links(labels, prob, args.merge_contact)
         del prob
         log(name, f"{len(links)} paires de fragments voisins fusionnées d'office")
+        cannot = () if args.cannot_gap is None else cannot_links(labels, links, args.cannot_gap)
+        if cannot:
+            log(name, f"{len(cannot)} paires interdites (écart >= {args.cannot_gap} px)")
+        base = f"unet_p{args.step}_{args.prompt}" + (
+            "" if args.cannot_gap is None else f"_cl{args.cannot_gap:g}")
+        cache = None
+        if args.save_tracks:
+            (OUT_ROOT / name / base).mkdir(parents=True, exist_ok=True)
+            cache = OUT_ROOT / name / base / "tracks.pkl"
         out = segment(backend, region.frames, region.image.shape, labels, keys, args.prompt,
                       reach, args.merge_iou, args.merge_contain, args.group_size, log, links,
-                      progress)
+                      progress, cannot, cache)
         if progress is not None:
             progress({"phase": "saving"})
         seconds = round(time.time() - t0, 1)
-        base = f"unet_p{args.step}_{args.prompt}"
         non_key = sorted(set(range(n)) - set(keys))
         report = fusion_report(out["candidates"], out["group"], links)
         runs = [(base, out["merged"], report), (base + "_sans_fusion", out["separate"], None)]
@@ -98,6 +106,7 @@ def run_region(args, name, crop, backend, log, progress=None) -> list[str]:
                    "crop_zyx": [crop.z, crop.y, crop.x], "shape": crop.shape, "key_indices": keys,
                    "step": args.step, "reach": reach, "merge_iou": args.merge_iou,
                    "merge_contain": args.merge_contain, "merge_contact": args.merge_contact,
+                   "cannot_gap": args.cannot_gap, "cannot_pairs": len(cannot),
                    "key_slices": len(keys), "candidates": len(out["candidates"]),
                    "pred_ids": int(pred.max()), "seconds": seconds}
             write_run(OUT_ROOT / name / cfg, pred, score(row, pred, region, non_key, scored, log), rep)
@@ -139,6 +148,12 @@ def main(argv=None):
                         help="fusionne deux fragments voisins d'une coupe clé si le cœur moyen du "
                              "U-Net sur leur frontière est >= ce seuil (0 : tout voisin ; "
                              "> 1 : désactivé)")
+    parser.add_argument("--cannot-gap", type=float,
+                        help="interdit de réunir deux instances d'une même coupe clé non reliées "
+                             "par le contact et écartées d'au moins ce nombre de pixels "
+                             "(cannot-link ; absent : désactivé)")
+    parser.add_argument("--save-tracks", action="store_true",
+                        help="garde les morceaux SAM2 (tracks.pkl) pour rejouer la fusion (refusion)")
     parser.add_argument("--unet", default=str(OUT_ROOT / "models" / "unet.pt"))
     parser.add_argument("--fg-threshold", type=float, default=0.5)
     parser.add_argument("--core-threshold", type=float, default=0.4,
@@ -167,7 +182,8 @@ def main(argv=None):
     OUT_ROOT.mkdir(parents=True, exist_ok=True)
     log = Log(OUT_ROOT / "stride.log")
     log("Début", vars(args))
-    folder = OUT_ROOT / name / f"unet_p{args.step}_{args.prompt}"
+    folder = OUT_ROOT / name / (f"unet_p{args.step}_{args.prompt}" + (
+        "" if args.cannot_gap is None else f"_cl{args.cannot_gap:g}"))
     with measured_run(folder, vars(args)) as progress:
         progress({"phase": "loading"})
         backend = load_backend(args.checkpoint, args.model_config, args.device)

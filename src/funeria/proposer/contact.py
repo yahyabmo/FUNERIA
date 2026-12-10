@@ -8,6 +8,7 @@ commune = coupure à l'intérieur d'un même os.
 from __future__ import annotations
 from collections import defaultdict
 import numpy as np
+from scipy import ndimage
 
 MIN_CONTACT = 3     # paires de pixels voisins minimum ; en dessous, simple contact de coin
 
@@ -46,3 +47,33 @@ def contact_links(labels_by_key, prob: np.ndarray, threshold: float) -> list[tup
             if length >= MIN_CONTACT and core >= threshold:
                 links.append((a, b, round(core, 3)))
     return links
+
+
+def cannot_links(labels_by_key, links, min_gap: float) -> set[tuple[int, int]]:
+    """Paires (a, b), a < b, déclarées os différents : instances d'une même coupe clé que le
+    contact n'a pas reliées (même indirectement) et séparées d'au moins `min_gap` pixels.
+
+    Un os courbé ou poreux peut donner plusieurs instances éloignées sur une coupe : `min_gap`
+    règle la sévérité (0 : toute paire non reliée est interdite).
+    """
+    parent = {}
+
+    def find(x):
+        parent.setdefault(x, x)
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for a, b, *_ in links:
+        parent[find(a)] = find(b)
+    out = set()
+    for labels in labels_by_key:
+        ids = [int(i) for i in np.unique(labels) if i]
+        for i, a in enumerate(ids[:-1]):
+            others = ids[i + 1:]
+            gaps = ndimage.minimum(ndimage.distance_transform_edt(labels != a), labels, others)
+            for b, gap in zip(others, np.atleast_1d(gaps)):
+                if gap >= min_gap and find(a) != find(b):
+                    out.add((a, b))
+    return out

@@ -54,10 +54,12 @@ def slice_candidates(labels_by_key, keys, n: int, reach: int, with_mask=False) -
 
 def segment(backend, frames, shape, labels_by_key, keys, mode: str, reach: int,
             merge_iou: float = 0.5, merge_contain: float | None = None, group_size: int = 24,
-            log=print, links=(), progress=None) -> dict:
+            log=print, links=(), progress=None, cannot=(), cache=None) -> dict:
     """Instances U-Net des coupes clés -> SAM2 (± reach coupes) -> un seul ID par os.
 
     `links` : paires de fragments voisins fusionnées d'office (`contact.contact_links`).
+    `cannot` : paires interdites (`contact.cannot_links`). `cache` : fichier où garder les
+    morceaux SAM2 pour rejouer la fusion sans SAM2 (`refusion`).
     Retourne les étiquettes fusionnées et non fusionnées (ablation), les candidats et
     {identifiant: groupe}.
     """
@@ -67,7 +69,16 @@ def segment(backend, frames, shape, labels_by_key, keys, mode: str, reach: int,
                                   group_size, 0, log, progress)
     if progress is not None:
         progress({"phase": "fusion", "candidates": len(cands)})
-    group = merge_groups(limits, overlap_stats(store, limits), merge_iou, merge_contain, links)
+    if cache is not None:
+        import pickle
+        with open(cache, "wb") as f:
+            pickle.dump({"planes": dict(store.planes), "limits": limits, "links": list(links),
+                         "labels_by_key": labels_by_key, "keys": keys, "shape": tuple(shape)}, f)
+        log("Morceaux SAM2 gardés :", cache)
+    report = {}
+    group = merge_groups(limits, overlap_stats(store, limits), merge_iou, merge_contain, links,
+                         cannot, report)
+    log("Fusion :", report)
     return {"merged": compact(combine(store, group, shape))[0],
             "separate": compact(combine(store, {oid: oid for oid in limits}, shape))[0],
             "candidates": cands, "group": group}

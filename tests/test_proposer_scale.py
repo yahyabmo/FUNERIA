@@ -99,7 +99,8 @@ def test_crop_skips_gt_and_uses_requested_unet_batch(tmp_path, monkeypatch):
     args = SimpleNamespace(no_eval=False, step=8, reach=None, unet="", device="cpu",
                            unet_batch=2, fg_threshold=0.5, core_threshold=0.4,
                            min_seed=10, min_area=50, merge_contact=0.15, prompt="box",
-                           merge_iou=0.5, merge_contain=0.8, group_size=24, no_figure=True)
+                           merge_iou=0.5, merge_contain=0.8, group_size=24, no_figure=True,
+                           cannot_gap=None, save_tracks=False)
     run_stride.run_region(args, "crop_test", crop, None, lambda *a: None)
     assert calls == ["closed"]
     folder = tmp_path / "crop_test/unet_p8_box"

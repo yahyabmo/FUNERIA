@@ -67,14 +67,25 @@ def overlap_stats(store: TrackStore, limits: dict) -> dict:
 
 
 def merge_groups(limits: dict, stats: dict, iou: float = 0.5, contain: float | None = None,
-                 links=()) -> dict:
+                 links=(), cannot=(), report: dict | None = None) -> dict:
     """{objet: ID du groupe} (le plus petit ID du groupe), en unissant les paires de doublons.
 
     Doublon : IoU >= `iou`, ou, si `contain` est donné, part du plus petit objet incluse
     dans l'autre >= `contain` (fragment contenu dans un os plus grand). `links` : paires
     (a, b, ...) fusionnées d'office (fragments voisins d'une même coupe, cf. `contact`).
+    `cannot` : paires (a, b) qui ne doivent jamais finir dans le même groupe (cannot-link,
+    cf. `contact.cannot_links`). Les unions sont alors faites de la plus sûre à la moins sûre
+    (contacts, puis recouvrement décroissant) et une union qui réunirait une paire interdite
+    est refusée. Sans `cannot`, le résultat est celui de la fusion transitive simple.
+    `report` (facultatif) reçoit le nombre d'unions faites et refusées.
     """
     parent = {oid: oid for oid in limits}
+    members = {oid: {oid} for oid in limits}
+    banned = {oid: set() for oid in limits}
+    for a, b in cannot:
+        if a in banned and b in banned:
+            banned[a].add(b)
+            banned[b].add(a)
 
     def find(x):
         while parent[x] != x:
@@ -82,19 +93,34 @@ def merge_groups(limits: dict, stats: dict, iou: float = 0.5, contain: float | N
             x = parent[x]
         return x
 
-    def union(a, b):
-        ra, rb = find(a), find(b)
-        if ra != rb:
-            parent[max(ra, rb)] = min(ra, rb)
+    done = refused = 0
 
-    for a, b, *_ in links:
-        union(a, b)
+    def union(a, b):
+        nonlocal done, refused
+        ra, rb = find(a), find(b)
+        if ra == rb:
+            return
+        if banned[ra] & members[rb]:
+            refused += 1
+            return
+        keep, drop = min(ra, rb), max(ra, rb)
+        parent[drop] = keep
+        members[keep] |= members.pop(drop)
+        banned[keep] |= banned.pop(drop)
+        done += 1
+
+    edges = [(2.0 + float(rest[0]) if rest else 2.0, a, b) for a, b, *rest in links]
     for (a, b), (shared, area_a, area_b) in stats.items():
-        same = shared >= iou * (area_a + area_b - shared)
-        if contain is not None:
-            same = same or shared >= contain * min(area_a, area_b)
-        if same:
-            union(a, b)
+        score_iou = shared / max(area_a + area_b - shared, 1)
+        score = score_iou / iou if iou > 0 else 0.0
+        if contain is not None and contain > 0:
+            score = max(score, shared / max(min(area_a, area_b), 1) / contain)
+        if score >= 1.0:
+            edges.append((min(score, 1.99), a, b))
+    for _, a, b in sorted(edges, key=lambda e: -e[0]):
+        union(a, b)
+    if report is not None:
+        report.update(unions=done, refused=refused)
     return {oid: find(oid) for oid in limits}
 
 
