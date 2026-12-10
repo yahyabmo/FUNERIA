@@ -77,6 +77,37 @@ def pair_census(labels_by_key, gt_by_key, prob, threshold: float) -> dict:
     return census
 
 
+def piece_owner(store, gt: np.ndarray, min_share: float = 0.5) -> dict[int, int]:
+    """{morceau SAM2: os GT} quand au moins `min_share` de ses voxels tombent dans cet os."""
+    owner = {}
+    for oid, planes in store.planes.items():
+        values = np.concatenate([gt[z, y0:y0 + c.shape[0], x0:x0 + c.shape[1]][c > 0]
+                                 for z, (y0, x0, c) in planes.items()])
+        counts = np.bincount(values.astype(np.int64))
+        if len(counts) > 1:
+            g = int(counts[1:].argmax()) + 1
+            if counts[g] >= min_share * len(values):
+                owner[oid] = g
+    return owner
+
+
+def edge_audit(store, data, gt, iou=0.5, contain=0.8, gap=None) -> dict:
+    """Unions faites par la fusion, par type, jugées contre le GT (justes, fausses, inconnues)."""
+    from .contact import cannot_links
+    from .merge import merge_groups, overlap_stats
+    owner = piece_owner(store, gt)
+    cannot = set() if gap is None else cannot_links(data["labels_by_key"], data["links"], gap)
+    report = {"edges": []}
+    merge_groups(data["limits"], overlap_stats(store, data["limits"]), iou, contain,
+                 data["links"], cannot, report)
+    audit = {}
+    for kind, a, b in report["edges"]:
+        verdict = ("inconnue" if a not in owner or b not in owner
+                   else "juste" if owner[a] == owner[b] else "fausse")
+        audit.setdefault(kind, {"juste": 0, "fausse": 0, "inconnue": 0})[verdict] += 1
+    return audit
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--region", choices=list(REGIONS), default="R2")
@@ -120,6 +151,15 @@ def main(argv=None):
         out["paires_meme_coupe"] = pair_census(labels, [gt[k] for k in keys], prob,
                                                args.merge_contact)
         print("paires", out["paires_meme_coupe"], flush=True)
+
+        tracks = base / "tracks.pkl"
+        if tracks.exists():
+            from .refusion import load_tracks
+            store, data = load_tracks(tracks)
+            for gap in (None, 20.0):
+                audit = edge_audit(store, data, gt, gap=gap)
+                out[f"unions_ecart_{gap}"] = audit
+                print("unions, écart interdit", gap, audit, flush=True)
         path = OUT_ROOT / args.region / f"diag_fusion_p{args.step}.json"
         path.write_text(json.dumps(out, indent=1))
         print("Écrit", path)

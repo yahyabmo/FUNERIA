@@ -77,7 +77,8 @@ def merge_groups(limits: dict, stats: dict, iou: float = 0.5, contain: float | N
     cf. `contact.cannot_links`). Les unions sont alors faites de la plus sûre à la moins sûre
     (contacts, puis recouvrement décroissant) et une union qui réunirait une paire interdite
     est refusée. Sans `cannot`, le résultat est celui de la fusion transitive simple.
-    `report` (facultatif) reçoit le nombre d'unions faites et refusées.
+    `report` (facultatif) reçoit le nombre d'unions faites et refusées ; avec la clé
+    "edges" déjà présente (liste), il reçoit aussi les unions faites (type, a, b).
     """
     parent = {oid: oid for oid in limits}
     members = {oid: {oid} for oid in limits}
@@ -95,7 +96,7 @@ def merge_groups(limits: dict, stats: dict, iou: float = 0.5, contain: float | N
 
     done = refused = 0
 
-    def union(a, b):
+    def union(a, b, kind):
         nonlocal done, refused
         ra, rb = find(a), find(b)
         if ra == rb:
@@ -108,17 +109,21 @@ def merge_groups(limits: dict, stats: dict, iou: float = 0.5, contain: float | N
         members[keep] |= members.pop(drop)
         banned[keep] |= banned.pop(drop)
         done += 1
+        if report is not None and "edges" in report:
+            report["edges"].append((kind, a, b))
 
-    edges = [(2.0 + float(rest[0]) if rest else 2.0, a, b) for a, b, *rest in links]
+    edges = [(2.0 + float(rest[0]) if rest else 2.0, a, b, "contact") for a, b, *rest in links]
     for (a, b), (shared, area_a, area_b) in stats.items():
         score_iou = shared / max(area_a + area_b - shared, 1)
-        score = score_iou / iou if iou > 0 else 0.0
+        score, kind = (score_iou / iou if iou > 0 else 0.0), "iou"
         if contain is not None and contain > 0:
-            score = max(score, shared / max(min(area_a, area_b), 1) / contain)
+            score_in = shared / max(min(area_a, area_b), 1) / contain
+            if score_in > score:
+                score, kind = score_in, "inclusion"
         if score >= 1.0:
-            edges.append((min(score, 1.99), a, b))
-    for _, a, b in sorted(edges, key=lambda e: -e[0]):
-        union(a, b)
+            edges.append((min(score, 1.99), a, b, kind))
+    for _, a, b, kind in sorted(edges, key=lambda e: -e[0]):
+        union(a, b, kind)
     if report is not None:
         report.update(unions=done, refused=refused)
     return {oid: find(oid) for oid in limits}

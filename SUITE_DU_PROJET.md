@@ -49,3 +49,15 @@ Ordre : protocole, puis A, B, C, D. Chaque option est mesurée contre la même r
     plusieurs instances) contre 6289 os différents. Une interdiction stricte bloquerait ces 461
     recollages justes, et l'écart en pixels ne les sépare pas nettement. L'interdiction sera donc
     souple (réglable), avec des liens traités du plus sûr au moins sûr.
+- 10/12 : option A codée (`--cannot-gap`, `--save-tracks`, `refusion`), grille de 45 réglages
+  sur R1 + R2 dans [resultats/option_A_refusion.md](resultats/option_A_refusion.md).
+  - Référence (sans interdiction, 0,5 / 0,8) : 8/67 + 12/63 = **20 os**.
+  - Retenu : écart interdit 20 px, IoU 0,5, inclusion 0,6 : 10/67 + 15/63 = **25 os** ;
+    presque tous les réglages à 20 ou 40 px donnent 23 à 25, le gain n'est pas un hasard de grille.
+  - Oracle : 22/67 + 23/63 = 45 os. Il reste donc 20 os à gagner par la fusion seule.
+  - Audit des unions contre le GT : environ 95 % sont justes (R2 : 303 justes, 18 fausses).
+    Les quelques fausses coûtent cher (deux os entiers perdus), d'où le gain des interdictions.
+    Le reste de l'écart vient d'unions manquantes et de morceaux SAM2 impurs (15 à 20 % des
+    morceaux n'ont pas d'os majoritaire), donc de la qualité de segmentation : options B et D.
+  - Le nombre d'objets qui mélangent au moins 2 os ne baisse pas (11 à 15) : ces mélanges
+    viennent surtout de liens entre coupes clés différentes, que l'interdiction ne voit pas.
