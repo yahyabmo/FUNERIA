@@ -168,6 +168,8 @@ def train(steps=8000, batch=12, patch=256, lr=1e-3, device="cuda", seed=0, arch=
     val = [val_s.batch(batch) for _ in range(8)]
     model = build(arch, weights).to(device)
     name = name or ("unet" if arch == "unet" else f"unet_{arch}_{weights or 'none'}")
+    if seed and not name.endswith(f"_s{seed}"):
+        name += f"_s{seed}"
     opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, lr, total_steps=steps)
     scaler = torch.amp.GradScaler()
@@ -200,7 +202,7 @@ def train(steps=8000, batch=12, patch=256, lr=1e-3, device="cuda", seed=0, arch=
                 best = dice
                 torch.save(model.state_dict(), out / f"{name}.pt")
     meta = {"train_slices": len(zs) - len(val_z), "val_slices": len(val_z), "best_val_dice_fg": best,
-            "steps": steps, "batch": batch, "patch": patch, "lr": lr, "arch": arch,
+            "steps": steps, "batch": batch, "patch": patch, "lr": lr, "arch": arch, "seed": seed,
             "encoder_weights": None if arch == "unet" else weights, "log": log,
             "note": "R1-R3 + marge 16 exclues de la perte ; val = blocs Z (z//16 % 10 == 3)."}
     (out / f"{name}.json").write_text(json.dumps(meta, indent=1))
@@ -216,6 +218,7 @@ if __name__ == "__main__":
                                                        "smp : resnet34, resnet50, vgg16_bn...")
     parser.add_argument("--encoder-weights", default="imagenet", help="imagenet ou none")
     parser.add_argument("--name", help="nom du modèle dans runs/proposer640/models/")
+    parser.add_argument("--seed", type=int, default=0, help="graine (≠ 0 : ajoutée au nom)")
     args = parser.parse_args()
     train(args.steps, args.batch, lr=args.lr, arch=args.arch, weights=args.encoder_weights,
-          name=args.name)
+          name=args.name, seed=args.seed)

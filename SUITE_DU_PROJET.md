@@ -64,3 +64,18 @@ Ordre : protocole, puis A, B, C, D. Chaque option est mesurée contre la même r
     de 54 % à 27 % (R2). Les grosses chaînes d'os collés sont cassées.
   - Figure : [resultats/option_A.png](resultats/option_A.png)
     (`python -m funeria.proposer.figures_option_a`).
+- 10/12 : option B, premier essai (12 000 pas, même protocole). Pipeline avec la fusion A
+  (écart 20, IoU 0,5, inclusion 0,6), os retrouvés R1 + R2 :
+
+  | U-Net | Dice val. | Pipeline R1 / R2 / total | Meilleur réglage de fusion | U-Net 3D seul R1 + R2 |
+  | --- | --- | --- | --- | --- |
+  | D'origine (de zéro) | 0,824 | 10 / 15 / 25 | 25 | 19 + 14 = 33 |
+  | ResNet34 ImageNet | 0,821 | 8 / 17 / 25 | 26 | 19 + 17 = 36 |
+  | ResNet34 de zéro (témoin) | 0,816 | 12 / 15 / 27 | 30 | 18 + 14 = 32 |
+
+  - Le pré-entraînement ImageNet n'apporte rien de net ; les écarts (2 à 5 os) sont de l'ordre
+    de ce qu'une autre graine d'entraînement pourrait donner. Répliques à la graine 1 lancées
+    (`seeds.sh`) pour mesurer ce bruit avant de conclure.
+  - Constat à garder : le U-Net seul (toutes les coupes, sans SAM2) retrouve plus d'os que le
+    pipeline avec SAM2 (32 à 36 contre 25 à 27), mais avec beaucoup d'objets parasites
+    (500 à 800 objets, dont la majorité sans os).
