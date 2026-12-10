@@ -59,5 +59,8 @@ Ordre : protocole, puis A, B, C, D. Chaque option est mesurée contre la même r
     Les quelques fausses coûtent cher (deux os entiers perdus), d'où le gain des interdictions.
     Le reste de l'écart vient d'unions manquantes et de morceaux SAM2 impurs (15 à 20 % des
     morceaux n'ont pas d'os majoritaire), donc de la qualité de segmentation : options B et D.
-  - Le nombre d'objets qui mélangent au moins 2 os ne baisse pas (11 à 15) : ces mélanges
-    viennent surtout de liens entre coupes clés différentes, que l'interdiction ne voit pas.
+  - Le nombre d'objets qui mélangent au moins 2 os monte un peu (11 à 15), mais ils sont bien
+    plus petits : la part du volume prédit prise dans un mélange passe de 54 % à 11 % (R1) et
+    de 54 % à 27 % (R2). Les grosses chaînes d'os collés sont cassées.
+  - Figure : [resultats/option_A.png](resultats/option_A.png)
+    (`python -m funeria.proposer.figures_option_a`).
