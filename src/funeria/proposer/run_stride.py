@@ -58,6 +58,14 @@ def score(row, pred, region, non_key, scored, log) -> dict:
     return row
 
 
+def run_name(args) -> str:
+    """Dossier du run : unet_p<P>_<prompt>[_cl<écart>][_<tag>]."""
+    tag = getattr(args, "tag", None)
+    gap = getattr(args, "cannot_gap", None)
+    return (f"unet_p{args.step}_{args.prompt}" + ("" if gap is None else f"_cl{gap:g}")
+            + (f"_{tag}" if tag else ""))
+
+
 def run_region(args, name, crop, backend, log, progress=None) -> list[str]:
     scored = name in REGIONS and not args.no_eval
     region = load_region("640", crop, with_labels=scored)
@@ -86,8 +94,7 @@ def run_region(args, name, crop, backend, log, progress=None) -> list[str]:
         cannot = () if args.cannot_gap is None else cannot_links(labels, links, args.cannot_gap)
         if cannot:
             log(name, f"{len(cannot)} paires interdites (écart >= {args.cannot_gap} px)")
-        base = f"unet_p{args.step}_{args.prompt}" + (
-            "" if args.cannot_gap is None else f"_cl{args.cannot_gap:g}")
+        base = run_name(args)
         cache = None
         if args.save_tracks:
             (OUT_ROOT / name / base).mkdir(parents=True, exist_ok=True)
@@ -113,7 +120,9 @@ def run_region(args, name, crop, backend, log, progress=None) -> list[str]:
         if reference is not None:
             row = {"region": name, "config": REFERENCE, "proposer": "unet_3d_toutes_coupes",
                    "pred_ids": int(reference.max())}
-            write_run(OUT_ROOT / name / REFERENCE, reference,
+            ref_name = REFERENCE + (f"_{args.tag}" if getattr(args, "tag", None) else "")
+            row["config"] = ref_name
+            write_run(OUT_ROOT / name / ref_name, reference,
                       score(row, reference, region, non_key, scored, log))
         if scored:
             from .resultats import table
@@ -154,6 +163,7 @@ def main(argv=None):
                              "(cannot-link ; absent : désactivé)")
     parser.add_argument("--save-tracks", action="store_true",
                         help="garde les morceaux SAM2 (tracks.pkl) pour rejouer la fusion (refusion)")
+    parser.add_argument("--tag", help="suffixe du dossier de sortie (ex. : nom du U-Net utilisé)")
     parser.add_argument("--unet", default=str(OUT_ROOT / "models" / "unet.pt"))
     parser.add_argument("--fg-threshold", type=float, default=0.5)
     parser.add_argument("--core-threshold", type=float, default=0.4,
@@ -182,8 +192,7 @@ def main(argv=None):
     OUT_ROOT.mkdir(parents=True, exist_ok=True)
     log = Log(OUT_ROOT / "stride.log")
     log("Début", vars(args))
-    folder = OUT_ROOT / name / (f"unet_p{args.step}_{args.prompt}" + (
-        "" if args.cannot_gap is None else f"_cl{args.cannot_gap:g}"))
+    folder = OUT_ROOT / name / run_name(args)
     with measured_run(folder, vars(args)) as progress:
         progress({"phase": "loading"})
         backend = load_backend(args.checkpoint, args.model_config, args.device)

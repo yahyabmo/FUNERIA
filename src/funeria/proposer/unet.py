@@ -1,7 +1,11 @@
 """U-Net 2.5D léger : probabilité d'os + carte « cœur de fragment » (séparation des os).
 
 Entraînement : python -m funeria.proposer.unet --steps 8000
+               python -m funeria.proposer.unet --arch resnet34 --steps 12000   (option B)
 Les zones R1-R3 (+ marge) sont exclues de la perte ; validation sur des blocs Z tenus à part.
+`--arch unet` : U-Net léger d'origine, appris de zéro. Sinon, U-Net de segmentation_models_pytorch
+dont l'encodeur (resnet34, resnet50, vgg16_bn...) part des poids ImageNet (`--encoder-weights none`
+pour le même réseau appris de zéro, en témoin). L'architecture est notée dans <nom>.json.
 """
 from __future__ import annotations
 import argparse
@@ -38,6 +42,30 @@ class UNet(nn.Module):
         for up, dec, skip in zip(self.up, self.dec, reversed(skips[:-1])):
             x = dec(torch.cat([up(x), skip], 1))
         return self.head(x)
+
+
+IMAGENET_MEAN = (0.485, 0.456, 0.406)
+IMAGENET_STD = (0.229, 0.224, 0.225)
+
+
+class PretrainedUNet(nn.Module):
+    """U-Net à encodeur pré-entraîné ; entrée [0, 1] (z-1, z, z+1) normalisée comme ImageNet."""
+
+    def __init__(self, encoder="resnet34", weights="imagenet", cout=2):
+        super().__init__()
+        import segmentation_models_pytorch as smp
+        self.net = smp.Unet(encoder, encoder_weights=weights, in_channels=3, classes=cout)
+        self.register_buffer("mean", torch.tensor(IMAGENET_MEAN).view(1, 3, 1, 1))
+        self.register_buffer("std", torch.tensor(IMAGENET_STD).view(1, 3, 1, 1))
+
+    def forward(self, x):
+        return self.net((x - self.mean) / self.std)
+
+
+def build(arch="unet", weights="imagenet") -> nn.Module:
+    if arch == "unet":
+        return UNet()
+    return PretrainedUNet(arch, None if weights in (None, "none") else weights)
 
 
 class Sampler:
@@ -98,7 +126,7 @@ def predict_region(model, image, crop, context=32, device="cuda", batch=8, zs=No
     """
     y0, y1 = max(0, crop.y[0] - context), min(SHAPE[1], crop.y[1] + context)
     x0, x1 = max(0, crop.x[0] - context), min(SHAPE[2], crop.x[1] + context)
-    ph, pw = (-(y1 - y0)) % 16, (-(x1 - x0)) % 16
+    ph, pw = (-(y1 - y0)) % 32, (-(x1 - x0)) % 32      # 32 : 5 réductions pour les ResNet
     zs = list(range(*crop.z)) if zs is None else list(zs)
     out = np.zeros((2, len(zs), *crop.shape[1:]), np.float32)
     model.eval()
@@ -115,13 +143,20 @@ def predict_region(model, image, crop, context=32, device="cuda", batch=8, zs=No
     return out
 
 
-def load(path, device="cuda") -> UNet:
-    model = UNet().to(device)
+def load(path, device="cuda") -> nn.Module:
+    """Recharge un modèle ; l'architecture est lue dans le .json voisin (défaut : U-Net léger)."""
+    from pathlib import Path
+    meta_path = Path(path).with_suffix(".json")
+    arch = "unet"
+    if meta_path.exists():
+        arch = json.loads(meta_path.read_text()).get("arch", "unet")
+    model = build(arch, weights="none").to(device)     # poids appris rechargés juste après
     model.load_state_dict(torch.load(path, map_location=device))
     return model.eval()
 
 
-def train(steps=8000, batch=12, patch=256, lr=1e-3, device="cuda", seed=0):
+def train(steps=8000, batch=12, patch=256, lr=1e-3, device="cuda", seed=0, arch="unet",
+          weights="imagenet", name=None):
     torch.manual_seed(seed)
     out = OUT_ROOT / "models"
     out.mkdir(parents=True, exist_ok=True)
@@ -131,7 +166,8 @@ def train(steps=8000, batch=12, patch=256, lr=1e-3, device="cuda", seed=0):
     train_s = Sampler([z for z in zs if z not in val_z], patch, seed)
     val_s = Sampler(sorted(val_z), patch, seed + 1)
     val = [val_s.batch(batch) for _ in range(8)]
-    model = UNet().to(device)
+    model = build(arch, weights).to(device)
+    name = name or ("unet" if arch == "unet" else f"unet_{arch}_{weights or 'none'}")
     opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, lr, total_steps=steps)
     scaler = torch.amp.GradScaler()
@@ -162,17 +198,24 @@ def train(steps=8000, batch=12, patch=256, lr=1e-3, device="cuda", seed=0):
             print(log[-1], flush=True)
             if dice > best:
                 best = dice
-                torch.save(model.state_dict(), out / "unet.pt")
+                torch.save(model.state_dict(), out / f"{name}.pt")
     meta = {"train_slices": len(zs) - len(val_z), "val_slices": len(val_z), "best_val_dice_fg": best,
-            "steps": steps, "batch": batch, "patch": patch, "log": log,
+            "steps": steps, "batch": batch, "patch": patch, "lr": lr, "arch": arch,
+            "encoder_weights": None if arch == "unet" else weights, "log": log,
             "note": "R1-R3 + marge 16 exclues de la perte ; val = blocs Z (z//16 % 10 == 3)."}
-    (out / "unet.json").write_text(json.dumps(meta, indent=1))
-    return out / "unet.pt"
+    (out / f"{name}.json").write_text(json.dumps(meta, indent=1))
+    return out / f"{name}.pt"
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--steps", type=int, default=8000)
     parser.add_argument("--batch", type=int, default=12)
+    parser.add_argument("--lr", type=float, default=1e-3)
+    parser.add_argument("--arch", default="unet", help="unet (léger, de zéro) ou un encodeur "
+                                                       "smp : resnet34, resnet50, vgg16_bn...")
+    parser.add_argument("--encoder-weights", default="imagenet", help="imagenet ou none")
+    parser.add_argument("--name", help="nom du modèle dans runs/proposer640/models/")
     args = parser.parse_args()
-    train(args.steps, args.batch)
+    train(args.steps, args.batch, lr=args.lr, arch=args.arch, weights=args.encoder_weights,
+          name=args.name)
