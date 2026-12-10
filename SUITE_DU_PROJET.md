@@ -79,3 +79,17 @@ Ordre : protocole, puis A, B, C, D. Chaque option est mesurée contre la même r
   - Constat à garder : le U-Net seul (toutes les coupes, sans SAM2) retrouve plus d'os que le
     pipeline avec SAM2 (32 à 36 contre 25 à 27), mais avec beaucoup d'objets parasites
     (500 à 800 objets, dont la majorité sans os).
+- 10/12 : répliques à la graine 1 (même protocole, fusion A écart 20 / 0,5 / 0,6) :
+
+  | U-Net | Graine 0 (R1 + R2) | Graine 1 (R1 + R2) | U-Net 3D seul, graines 0 / 1 |
+  | --- | --- | --- | --- |
+  | D'origine (de zéro) | 10 + 15 = 25 | 10 + 14 = 24 | 33 / 36 |
+  | ResNet34 de zéro | 12 + 15 = 27 | 13 + 16 = 29 | 32 / 34 |
+  | ResNet34 ImageNet | 8 + 17 = 25 | (non refait) | 36 / - |
+
+  - Conclusion B : **le pré-entraînement ImageNet n'aide pas** (25, comme l'original).
+    **Le réseau ResNet34 lui-même aide un peu**, de façon stable : 27 et 29 contre 25 et 24,
+    les deux graines au-dessus des deux graines de l'original. Nouveau U-Net retenu :
+    `unet_resnet34_none` (graine 0).
+  - Les images ImageNet ne ressemblent pas à nos scanners : c'est un argument pour l'option C
+    (pré-entraînement sur nos propres volumes, sans annotation).
