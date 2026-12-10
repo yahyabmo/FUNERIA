@@ -1,0 +1,43 @@
+# Suite du projet (à partir du 10/12/2026)
+
+Ce dépôt reprend le code de l'équipe (malghor/Funeria_explore, dernier commit du 13/11,
+historique conservé) et y ajoute la suite du travail. Calculs sur deepeirb (GPU).
+
+## Point de départ, reproduit le 10/12
+
+Pipeline : U-Net 2.5D sur une coupe sur 8, instances par watershed sur les cœurs, une boîte par
+instance pour SAM2.1 (propagation ±8 coupes), puis fusion des morceaux en os 3D.
+
+| R2, P = 8, boîtes | Rapport du 13/11 | Relance du 10/12 |
+| --- | --- | --- |
+| U-Net, Dice de validation | ≈ 0,82 | 0,824 |
+| Pipeline fusionné : objets / os retrouvés / Dice | 94 / 11 sur 63 / 0,575 | 87 / 12 sur 63 / 0,582 |
+| Sans fusion : os retrouvés | | 3 sur 63 (475 objets) |
+| U-Net 3D seul : os retrouvés / Dice | 17 sur 63 / 0,686 | 14 sur 63 / 0,690 |
+| Objets qui mélangent au moins 2 os | | 6 |
+| Durée du pipeline | 876 s (RTX 3060) | 219 s (deepeirb) |
+
+« Os retrouvé » : os GT d'au moins 1000 voxels recouvert à IoU ≥ 0,5 par un seul objet prédit.
+
+## Protocole d'évaluation
+
+- Le U-Net ne voit jamais les annotations de R1, R2, R3 (exclues de la perte avec une marge de
+  16 voxels, `common.train_mask_2d`). Sa validation se fait sur des blocs de Z hors régions.
+- Biais restant : les seuils du pipeline ont été réglés en regardant les régions de test.
+- Règle à partir de maintenant : **on règle sur R1 et R2, R3 est mis de côté** et ne sert qu'une
+  fois, à la fin, avec des réglages figés, pour le chiffre du rapport.
+
+## Plan
+
+| Option | Problème visé | Idée |
+| --- | --- | --- |
+| A. Fusion avec interdictions (cannot-link) | La fusion transitive réunit des os différents | Deux instances séparées par le U-Net sur une même coupe clé ne peuvent pas finir dans le même objet ; liens traités du plus sûr au moins sûr |
+| B. U-Net à encodeur pré-entraîné | Os poreux ou fins mal vus, cœurs mal placés | Encodeur ResNet/VGG pré-entraîné (ImageNet), entrée 3 canaux z-1, z, z+1 |
+| C. U-Net auto-supervisé | Peu de données annotées | Pré-entraînement sans annotation (reconstruction de zones masquées), puis affinage |
+| D. LoRA sur SAM2 | Contours SAM2 moins bons que ceux du U-Net | Adaptateurs de rang faible dans l'attention de SAM2, entraînés sur nos coupes |
+
+Ordre : protocole, puis A, B, C, D. Chaque option est mesurée contre la même référence.
+
+## Journal
+
+- 10/12 : reproduction (tableau ci-dessus), protocole fixé.
