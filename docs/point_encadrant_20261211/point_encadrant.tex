@@ -1,0 +1,175 @@
+% Point avec l'encadrant du 11/12/2026 : fusion avec interdictions, U-Net ResNet34, diagnostic
+% de SAM2, U-Net appris sur le GT plein. Chiffres : SUITE_DU_PROJET.md (journal) et
+% runs/proposer640/ sur deepeirb. Compilation : pdflatex point_encadrant.tex (deux fois).
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[french]{babel}
+\usepackage[margin=2cm]{geometry}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{hyperref}
+
+% Palette des rapports de l'équipe (8 et 13 novembre)
+\definecolor{fBlue}{HTML}{2A6EB2}
+\definecolor{fInk}{HTML}{23373B}
+\definecolor{fAlert}{HTML}{B24A2A}
+\definecolor{fMuted}{HTML}{5D6B78}
+\definecolor{fLight}{HTML}{EAF0F6}
+\definecolor{fGood}{HTML}{147D75}
+
+\hypersetup{colorlinks=true,linkcolor=fBlue,urlcolor=fBlue}
+\color{fInk}
+\titleformat{\section}{\large\bfseries\color{fBlue}}{\thesection}{0.6em}{}
+\titlespacing*{\section}{0pt}{1.1em}{0.4em}
+\setlist{itemsep=0.15em,topsep=0.3em}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.35em}
+
+\newcommand{\retenir}[1]{%
+  \par\smallskip\noindent
+  \begin{tikzpicture}
+    \node[fill=fLight,text width=0.965\linewidth,inner sep=6pt,align=left]
+      (r) {\textbf{À retenir.} #1};
+    \draw[fBlue,line width=2.5pt] (r.north west) -- (r.south west);
+  \end{tikzpicture}\par\smallskip}
+\newcommand{\question}[1]{%
+  \par\smallskip\noindent
+  \begin{tikzpicture}
+    \node[fill=fAlert!8,text width=0.965\linewidth,inner sep=6pt,align=left]
+      (r) {\textbf{Question.} #1};
+    \draw[fAlert,line width=2.5pt] (r.north west) -- (r.south west);
+  \end{tikzpicture}\par\smallskip}
+
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries\color{fBlue} FUNERIA -- point d'avancement}\\[0.4em]
+  {\large Fusion, U-Net, SAM2 : ce qui a changé depuis le rapport du 13 novembre}\\[0.4em]
+  {\color{fMuted} ARNOUD Florian, BEL HAJJAM Yahya, OFFREDO Noé \quad--\quad 11 décembre 2026}
+\end{center}
+
+\section*{En une phrase}
+En corrigeant la fusion, puis en entraînant le U-Net sur le GT \og plein\fg{}, on passe de
+\textbf{23 à 54 os retrouvés} sur R1 + R2 (GT plein, IoU $\geq$ 0,5), soit plus du double.
+R3 n'a pas été touchée : elle reste réservée au chiffre final.
+
+\section{Méthode d'évaluation}
+\begin{itemize}
+  \item Pipeline de départ (rapport du 13/11) : U-Net 2.5D une coupe sur 8, découpage des
+        instances, boîtes données à SAM2.1, propagation $\pm$8 coupes, puis fusion des morceaux.
+  \item Un os est \textbf{retrouvé} si un objet prédit le recouvre avec une IoU $\geq$ 0,5
+        (os d'au moins 1000 voxels). On compte sur R1 + R2 (134 os au GT plein).
+  \item \textbf{Protocole} : R1 à R3 (+ marge de 16 voxels) sont exclues de l'entraînement du
+        U-Net. Les réglages sont choisis sur R1 + R2 ; R3 servira une seule fois, à la fin,
+        réglages figés.
+\end{itemize}
+
+\section{Fusion avec interdictions}
+\textbf{Constat.} Sur R2, une fusion parfaite des mêmes morceaux SAM2 donnerait 23 os au
+lieu de 12. Les liens \og ces morceaux se touchent\fg{} sont fiables (160 justes, 3 faux) ;
+les erreurs viennent des recouvrements \textbf{en chaîne} qui collent plusieurs os ensemble.
+
+\textbf{Règle ajoutée.} Deux morceaux vus sur la même coupe, à plus de 20 pixels l'un de
+l'autre et non reliés par le contact, ne peuvent pas appartenir au même os. Les fusions sont
+faites des plus sûres aux moins sûres, et refusées si elles violent une interdiction.
+
+\textbf{Résultat} (GT brut) : de 20 à \textbf{25 os}, et la part du volume
+prédit mélangeant plusieurs os tombe de \textbf{54\,\% à 16\,\%}. Environ 95\,\% des fusions
+sont justes. 45 réglages testés : la plupart donnent entre 23 et 25 os.
+
+\section{U-Net à encodeur ResNet34 (demande du 20/11)}
+\begin{center}
+\begin{tabular}{lccc}
+\toprule
+U-Net & Graine 0 & Graine 1 & Dice val. \\
+\midrule
+D'origine (équipe) & 25 & 24 & 0,824 \\
+\textbf{ResNet34 entraîné de zéro} & \textbf{27} & \textbf{29} & 0,816 \\
+ResNet34 pré-entraîné ImageNet & 25 & -- & 0,821 \\
+\bottomrule
+\end{tabular}
+
+{\small\color{fMuted} Os retrouvés R1 + R2, GT brut, avec la fusion avec interdictions.}
+\end{center}
+\retenir{le pré-entraînement ImageNet n'apporte rien. Le réseau ResNet34 lui-même gagne
+2 à 5 os, de façon stable sur deux graines. Le Dice ne prédit pas le nombre d'os retrouvés
+(le meilleur réseau a le plus bas Dice).}
+
+\textbf{Pré-entraînement auto-supervisé, mis de côté.} Il n'existe qu'un scanner (SP141),
+entièrement annoté : il n'y a pas d'images sans annotation à exploiter. À reprendre s'il
+existe d'autres urnes scannées.
+
+\section{Diagnostic de SAM2 : le GT ajouré}
+On a donné à SAM2 des \textbf{boîtes parfaites} (prises dans le GT) et recollé ses morceaux
+parfaitement, pour mesurer ce que SAM2 sait faire au mieux :
+\begin{center}
+\begin{tabular}{lccc}
+\toprule
+Plafond de SAM2, boîtes parfaites & R1 & R2 & Total \\
+\midrule
+contre le GT brut (os spongieux ajourés) & 27 / 67 & 22 / 63 & 49 \\
+contre le GT plein (os bouchés) & 62 / 69 & 50 / 65 & \textbf{112} \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}
+  \item SAM2 dessine bien la forme des os ; ses masques pleins sont seulement pénalisés par
+        le GT ajouré. L'adapter par LoRA reviendrait à lui apprendre les trous.
+  \item L'écart vient des \textbf{boîtes}. Le U-Net, appris sur le GT ajouré, voit un os
+        spongieux comme un nuage de petits morceaux : seules \textbf{8\,\%} des boîtes
+        données à SAM2 sont bonnes (IoU de boîte $\geq$ 0,7).
+\end{itemize}
+
+\section{U-Net appris sur le GT plein}
+Le GT a été bouché os par os (fermeture de rayon 3 puis remplissage, coupe par coupe, sans
+empiéter sur un autre os), comme conseillé, puis le U-Net ResNet34 a été réentraîné dessus.
+Les bonnes boîtes passent de 8\,\% à \textbf{48\,\%}.
+\begin{center}
+\begin{tabular}{lcc}
+\toprule
+Pipeline (os retrouvés R1 + R2) & GT plein (/134) & GT brut (/130) \\
+\midrule
+Départ (rapport du 13/11) & 23 & 20 \\
++ fusion avec interdictions + ResNet34 & 35 & 27 \\
++ U-Net appris sur le GT plein & 47 & 16 \\
+\textbf{+ fusion re-réglée pour ce U-Net} & \textbf{54} & 22 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\retenir{contre le GT plein, on passe de 23 à 54 os. Huit réglages de fusion donnent entre
+51 et 55 os : le gain ne tient pas à un réglage chanceux. Le score contre le GT brut baisse,
+ce qui est attendu puisque les os sont rendus pleins. Les objets à cheval sur deux os
+remontent un peu (R1 : 8 à 18).}
+
+\begin{center}
+\includegraphics[width=0.74\linewidth]{bilan_fusion_resnet34.png}
+
+{\small\color{fMuted} Coupes de test sans prompt, R1 et R2 (fusion avec interdictions puis
+ResNet34, GT brut). Vert : os retrouvé ; rouge : mélange de plusieurs os ; gris : autre.}
+\end{center}
+
+\section{En cours}
+\begin{itemize}
+  \item Trois variantes du U-Net plein, pour mieux séparer les os qui se touchent :
+        ResNet50, entrée de 5 coupes au lieu de 3, entraînement deux fois plus long.
+  \item Il reste de la marge : 54 os retrouvés contre 112 avec des boîtes parfaites.
+        Sur les coupes clés, les boîtes ratées se répartissent entre os coupés en morceaux,
+        os mélangés, os invisibles pour le U-Net et boîtes décalées.
+\end{itemize}
+
+\section{Questions pour l'encadrant}
+\question{peut-on confirmer que le \textbf{GT plein} est la bonne référence pour le chiffre
+final ? Si l'os tel qu'annoté, avec ses trous, est aussi utile, on peut entraîner un second
+U-Net qui \og débouche\fg{} les masques pleins.}
+\question{existe-t-il \textbf{d'autres urnes scannées}, même sans annotation ? Cela rendrait
+utile le pré-entraînement auto-supervisé, et permettrait de tester sur une autre urne.}
+\question{pour la suite, préfère-t-il qu'on continue à améliorer les boîtes, ou qu'on fige
+les réglages pour donner le chiffre sur R3 et passer au volume entier ?}
+
+\end{document}
