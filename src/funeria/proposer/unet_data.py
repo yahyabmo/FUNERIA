@@ -7,7 +7,8 @@ from .common import SHAPE, core_map, train_mask_2d, volumes
 
 class Sampler:
     """Volume normalisé en uint8 en RAM ; patchs 2.5D tirés hors zones de test."""
-    def __init__(self, zs, patch, seed=0, target="brut"):
+    def __init__(self, zs, patch, seed=0, target="brut", context=1):
+        self.context = context
         image, labels = volumes()
         if target == "plein":                       # os trabéculaires bouchés (solid_volume)
             from .solid_volume import load as load_solid
@@ -32,7 +33,7 @@ class Sampler:
             lab = self.labels[z, y:y + p, x:x + p]
             if valid.mean() > 0.5 and (lab > 0).mean() > 0.01:
                 break
-        zs = [min(max(z + d, 0), SHAPE[0] - 1) for d in (-1, 0, 1)]
+        zs = [min(max(z + d, 0), SHAPE[0] - 1) for d in range(-self.context, self.context + 1)]
         img = self.image[zs, y:y + p, x:x + p].astype(np.float32) / 255
         tgt = np.stack([lab > 0, core_map(lab)]).astype(np.float32)
         k, flip = int(self.rng.integers(4)), bool(self.rng.integers(2))

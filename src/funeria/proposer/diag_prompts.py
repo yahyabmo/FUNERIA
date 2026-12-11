@@ -43,6 +43,18 @@ def box_iou(a, b) -> float:
     return inter / (area(a) + area(b) - inter)
 
 
+def split_parts(gt: np.ndarray) -> np.ndarray:
+    """Chaque partie connexe d'un os sur la coupe devient un objet (un prompt SAM2 par partie)."""
+    out, offset = np.zeros(gt.shape, np.int64), 0
+    for g, sl in enumerate(ndimage.find_objects(gt), start=1):
+        if sl is None:
+            continue
+        parts, n = ndimage.label(gt[sl] == g)
+        out[sl][parts > 0] = parts[parts > 0] + offset
+        offset += n
+    return out
+
+
 def slice_audit(inst: np.ndarray, gt: np.ndarray) -> dict:
     sizes = dict(zip(*np.unique(gt[gt > 0], return_counts=True)))
     bones = [int(g) for g, s in sizes.items() if s >= MIN_AREA]
@@ -54,8 +66,17 @@ def slice_audit(inst: np.ndarray, gt: np.ndarray) -> dict:
     cover = {}
     for key, n in zip(pairs, inter):
         cover.setdefault(int(key // 65536), {})[int(key % 65536)] = int(n)
-    out = {"bien_boite": 0, "coupe": 0, "melange": 0, "rate": 0}
+    out = {"bien_boite": 0, "coupe": 0, "melange": 0, "rate": 0,
+           "rate_invisible": 0, "rate_boite_partielle": 0, "os_en_plusieurs_parties": 0,
+           "coupe_os_en_plusieurs_parties": 0}
+    fg_cover = {}
+    for c in cover.values():
+        for h, n in c.items():
+            fg_cover[h] = fg_cover.get(h, 0) + n
     for g in bones:
+        sl = ndimage.find_objects((gt == g).astype(np.uint8))[0]
+        parts = ndimage.label(gt[sl] == g)[1]
+        out["os_en_plusieurs_parties"] += parts >= 2
         best = max((box_iou(gt_boxes[g], b) for b in in_boxes.values()), default=0)
         if best >= GOOD_BOX:
             out["bien_boite"] += 1
@@ -63,6 +84,7 @@ def slice_audit(inst: np.ndarray, gt: np.ndarray) -> dict:
         mine = [p for p, o in owner.items() if o == g]
         if len(mine) >= 2:
             out["coupe"] += 1
+            out["coupe_os_en_plusieurs_parties"] += parts >= 2
             continue
         touching = [p for p, c in cover.items() if c.get(g, 0) > 0]
         if touching:
@@ -72,6 +94,10 @@ def slice_audit(inst: np.ndarray, gt: np.ndarray) -> dict:
                 out["melange"] += 1
                 continue
         out["rate"] += 1
+        if fg_cover.get(g, 0) < 0.3 * sizes[g]:
+            out["rate_invisible"] += 1
+        elif best >= 0.4:
+            out["rate_boite_partielle"] += 1
     out["os"] = len(bones)
     return out
 
@@ -109,6 +135,8 @@ def main(argv=None):
     parser.add_argument("--contacts", nargs="+", type=float, default=[2.0],
                         help="seuil de contact pour regrouper les instances (> 1 : aucun regroupement)")
     parser.add_argument("--device", default="cuda")
+    parser.add_argument("--parts", action="store_true",
+                        help="juge chaque partie connexe d'un os séparément (un prompt par partie)")
     args = parser.parse_args(argv)
     solid = load_solid()
     rows = []
@@ -123,16 +151,18 @@ def main(argv=None):
             gts = [np.asarray(solid[crop.z[0] + k, slice(*crop.y), slice(*crop.x)]) for k in keys]
             probs[region] = (prob, gts)
         for fg, core, ct in itertools.product(args.fg, args.core, args.contacts):
-            total = {"bien_boite": 0, "coupe": 0, "melange": 0, "rate": 0, "os": 0}
+            total = {}
             n_inst = 0
             for region, (prob, gts) in probs.items():
                 labels = slice_labels(prob, fg, core)
                 if ct <= 1:
                     labels = group_contacts(labels, prob, ct)
                 for inst, gt in zip(labels, gts):
+                    if args.parts:
+                        gt = split_parts(gt)
                     n_inst += int(np.unique(inst).size - 1)
                     for k, v in slice_audit(inst, gt).items():
-                        total[k] += v
+                        total[k] = total.get(k, 0) + int(v)
             row = {"modele": name, "fg": fg, "coeur": core, "contact": ct, "instances": n_inst, **total,
                    "part_bien_boite": total["bien_boite"] / max(total["os"], 1)}
             rows.append(row)

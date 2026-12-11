@@ -52,21 +52,25 @@ IMAGENET_STD = (0.229, 0.224, 0.225)
 class PretrainedUNet(nn.Module):
     """U-Net à encodeur pré-entraîné ; entrée [0, 1] (z-1, z, z+1) normalisée comme ImageNet."""
 
-    def __init__(self, encoder="resnet34", weights="imagenet", cout=2):
+    def __init__(self, encoder="resnet34", weights="imagenet", cout=2, cin=3):
         super().__init__()
         import segmentation_models_pytorch as smp
-        self.net = smp.Unet(encoder, encoder_weights=weights, in_channels=3, classes=cout)
-        self.register_buffer("mean", torch.tensor(IMAGENET_MEAN).view(1, 3, 1, 1))
-        self.register_buffer("std", torch.tensor(IMAGENET_STD).view(1, 3, 1, 1))
+        self.net = smp.Unet(encoder, encoder_weights=weights, in_channels=cin, classes=cout)
+        mean, std = (IMAGENET_MEAN, IMAGENET_STD) if cin == 3 else ((0.45,) * cin, (0.225,) * cin)
+        self.register_buffer("mean", torch.tensor(mean).view(1, cin, 1, 1))
+        self.register_buffer("std", torch.tensor(std).view(1, cin, 1, 1))
 
     def forward(self, x):
         return self.net((x - self.mean) / self.std)
 
 
-def build(arch="unet", weights="imagenet") -> nn.Module:
-    if arch == "unet":
-        return UNet()
-    return PretrainedUNet(arch, None if weights in (None, "none") else weights)
+def build(arch="unet", weights="imagenet", context=1) -> nn.Module:
+    """`context` : coupes voisines de part et d'autre (entrée de 2 * context + 1 canaux)."""
+    cin = 2 * context + 1
+    model = UNet(cin) if arch == "unet" else PretrainedUNet(
+        arch, None if weights in (None, "none") else weights, cin=cin)
+    model.context = context
+    return model
 
 
 def loss_fn(logits, tgt, valid):
@@ -89,12 +93,14 @@ def predict_region(model, image, crop, context=32, device="cuda", batch=8, zs=No
     x0, x1 = max(0, crop.x[0] - context), min(SHAPE[2], crop.x[1] + context)
     ph, pw = (-(y1 - y0)) % 32, (-(x1 - x0)) % 32      # 32 : 5 réductions pour les ResNet
     zs = list(range(*crop.z)) if zs is None else list(zs)
+    c = getattr(model, "context", 1)
+    offsets = range(-c, c + 1)
     out = np.zeros((2, len(zs), *crop.shape[1:]), np.float32)
     model.eval()
     for start in range(0, len(zs), batch):
         chunk = zs[start:start + batch]
         x = np.stack([np.clip(np.stack([np.asarray(image[min(max(z + d, 0), SHAPE[0] - 1), y0:y1, x0:x1])
-                                        for d in (-1, 0, 1)]) / 235.0, 0, 1) for z in chunk])
+                                        for d in offsets]) / 235.0, 0, 1) for z in chunk])
         x = torch.from_numpy(np.pad(x, ((0, 0), (0, 0), (0, ph), (0, pw)), mode="reflect")).float()
         with torch.autocast("cuda", dtype=torch.float16):
             prob = torch.sigmoid(model(x.to(device)).float()).cpu().numpy()
@@ -108,26 +114,24 @@ def load(path, device="cuda") -> nn.Module:
     """Recharge un modèle ; l'architecture est lue dans le .json voisin (défaut : U-Net léger)."""
     from pathlib import Path
     meta_path = Path(path).with_suffix(".json")
-    arch = "unet"
-    if meta_path.exists():
-        arch = json.loads(meta_path.read_text()).get("arch", "unet")
-    model = build(arch, weights="none").to(device)     # poids appris rechargés juste après
+    meta = json.loads(meta_path.read_text()) if meta_path.exists() else {}
+    model = build(meta.get("arch", "unet"), "none", meta.get("context", 1)).to(device)
     model.load_state_dict(torch.load(path, map_location=device))
     return model.eval()
 
 
 def train(steps=8000, batch=12, patch=256, lr=1e-3, device="cuda", seed=0, arch="unet",
-          weights="imagenet", name=None, target="brut"):
+          weights="imagenet", name=None, target="brut", context=1):
     torch.manual_seed(seed)
     out = OUT_ROOT / "models"
     out.mkdir(parents=True, exist_ok=True)
     _, labels = volumes()
     zs = training_slices(labels)
     val_z = {z for z in zs if (z // 16) % 10 == 3}       # blocs de 16 coupes tenus à part
-    train_s = Sampler([z for z in zs if z not in val_z], patch, seed, target)
-    val_s = Sampler(sorted(val_z), patch, seed + 1, target)
+    train_s = Sampler([z for z in zs if z not in val_z], patch, seed, target, context)
+    val_s = Sampler(sorted(val_z), patch, seed + 1, target, context)
     val = [val_s.batch(batch) for _ in range(8)]
-    model = build(arch, weights).to(device)
+    model = build(arch, weights, context).to(device)
     name = name or ("unet" if arch == "unet" else f"unet_{arch}_{weights or 'none'}")
     if target == "plein" and "_plein" not in name:
         name += "_plein"
@@ -166,7 +170,8 @@ def train(steps=8000, batch=12, patch=256, lr=1e-3, device="cuda", seed=0, arch=
                 torch.save(model.state_dict(), out / f"{name}.pt")
     meta = {"train_slices": len(zs) - len(val_z), "val_slices": len(val_z), "best_val_dice_fg": best,
             "steps": steps, "batch": batch, "patch": patch, "lr": lr, "arch": arch, "seed": seed,
-            "encoder_weights": None if arch == "unet" else weights, "target": target, "log": log,
+            "encoder_weights": None if arch == "unet" else weights, "target": target, "context": context,
+            "log": log,
             "note": "R1-R3 + marge 16 exclues de la perte ; val = blocs Z (z//16 % 10 == 3)."}
     (out / f"{name}.json").write_text(json.dumps(meta, indent=1))
     return out / f"{name}.pt"
@@ -184,6 +189,7 @@ if __name__ == "__main__":
     parser.add_argument("--seed", type=int, default=0, help="graine (≠ 0 : ajoutée au nom)")
     parser.add_argument("--target", choices=("brut", "plein"), default="brut",
                         help="GT d'entraînement : brut (os ajourés) ou plein (solid_volume)")
+    parser.add_argument("--context", type=int, default=1, help="coupes voisines de chaque côté")
     args = parser.parse_args()
     train(args.steps, args.batch, lr=args.lr, arch=args.arch, weights=args.encoder_weights,
-          name=args.name, seed=args.seed, target=args.target)
+          name=args.name, seed=args.seed, target=args.target, context=args.context)
