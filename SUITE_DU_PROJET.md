@@ -93,3 +93,32 @@ Ordre : protocole, puis A, B, C, D. Chaque option est mesurée contre la même r
     `unet_resnet34_none` (graine 0).
   - Les images ImageNet ne ressemblent pas à nos scanners : c'est un argument pour l'option C
     (pré-entraînement sur nos propres volumes, sans annotation).
+- 11/12 : option C mise de côté. Il n'existe qu'un scanner (SP141), entièrement annoté : un
+  pré-entraînement sans annotation n'aurait rien de plus à apprendre. À reprendre si Nicolas
+  a d'autres urnes scannées, même sans annotation.
+- 11/12 : diagnostic de SAM2 (`diag_sam2`). Entonnoir des gros os (U-Net ResNet34 + fusion A) :
+  sur R1 + R2, GT brut, 27 retrouvés, 19 perdus à la fusion, 59 « perdus dans SAM2 » (prompt
+  présent mais IoU < 0,5 même en recollant parfaitement), 25 sans prompt. Plafond de SAM2 avec
+  des boîtes GT parfaites et un recollage parfait :
+
+  | Plafond SAM2, boîtes parfaites | R1 | R2 | Total |
+  | --- | --- | --- | --- |
+  | contre le GT brut (os ajourés) | 27 / 67 | 22 / 63 | 49 |
+  | contre le GT plein (os bouchés) | 62 / 69 | 50 / 65 | 112 |
+
+  - SAM2 dessine bien la forme des os ; contre le GT brut, ses masques pleins sont pénalisés par
+    les os trabéculaires ajourés. Adapter SAM2 (LoRA) reviendrait à lui apprendre les trous.
+  - L'écart est dans les boîtes données à SAM2. **D recentrée : de meilleures boîtes.**
+    Le GT plein devient la référence principale (à confirmer avec Nicolas).
+- 11/12 : qualité des boîtes sur les coupes clés (`diag_prompts`, 539 os-coupes R1 + R2, bonne
+  boîte = IoU de boîte >= 0,7 avec l'os GT plein) :
+
+  | U-Net | Seuil cœur | Bonnes boîtes | Os coupés | Mélangés | Ratés |
+  | --- | --- | --- | --- | --- | --- |
+  | ResNet34, GT brut (réglage du pipeline) | 0,4 | 8 % | 255 | 25 | 218 |
+  | ResNet34, GT brut + regroupement par contact | 0,4 | 18 % | 161 | 34 | 247 |
+  | **ResNet34, appris sur le GT plein** | 0,3 | **48 %** | 87 | 48 | 147 |
+
+  - Le U-Net appris sur le GT ajouré découpe chaque os spongieux en morceaux, d'où des boîtes
+    partielles. Appris sur le GT plein (`solid_volume`, `unet --target plein`), il donne des
+    boîtes six fois plus souvent bonnes. Pipeline complet avec ce U-Net en cours (`plein.sh`).

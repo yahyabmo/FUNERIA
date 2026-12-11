@@ -70,8 +70,11 @@ def build(arch="unet", weights="imagenet") -> nn.Module:
 
 class Sampler:
     """Volume normalisé en uint8 en RAM ; patchs 2.5D tirés hors zones de test."""
-    def __init__(self, zs, patch, seed=0):
+    def __init__(self, zs, patch, seed=0, target="brut"):
         image, labels = volumes()
+        if target == "plein":                       # os trabéculaires bouchés (solid_volume)
+            from .solid_volume import load as load_solid
+            labels = load_solid()
         self.image = (np.clip(np.asarray(image) / 235.0, 0, 1) * 255).astype(np.uint8)
         self.labels = np.asarray(labels)
         self.zs, self.patch = list(zs), patch
@@ -156,18 +159,20 @@ def load(path, device="cuda") -> nn.Module:
 
 
 def train(steps=8000, batch=12, patch=256, lr=1e-3, device="cuda", seed=0, arch="unet",
-          weights="imagenet", name=None):
+          weights="imagenet", name=None, target="brut"):
     torch.manual_seed(seed)
     out = OUT_ROOT / "models"
     out.mkdir(parents=True, exist_ok=True)
     _, labels = volumes()
     zs = training_slices(labels)
     val_z = {z for z in zs if (z // 16) % 10 == 3}       # blocs de 16 coupes tenus à part
-    train_s = Sampler([z for z in zs if z not in val_z], patch, seed)
-    val_s = Sampler(sorted(val_z), patch, seed + 1)
+    train_s = Sampler([z for z in zs if z not in val_z], patch, seed, target)
+    val_s = Sampler(sorted(val_z), patch, seed + 1, target)
     val = [val_s.batch(batch) for _ in range(8)]
     model = build(arch, weights).to(device)
     name = name or ("unet" if arch == "unet" else f"unet_{arch}_{weights or 'none'}")
+    if target == "plein" and "_plein" not in name:
+        name += "_plein"
     if seed and not name.endswith(f"_s{seed}"):
         name += f"_s{seed}"
     opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
@@ -203,7 +208,7 @@ def train(steps=8000, batch=12, patch=256, lr=1e-3, device="cuda", seed=0, arch=
                 torch.save(model.state_dict(), out / f"{name}.pt")
     meta = {"train_slices": len(zs) - len(val_z), "val_slices": len(val_z), "best_val_dice_fg": best,
             "steps": steps, "batch": batch, "patch": patch, "lr": lr, "arch": arch, "seed": seed,
-            "encoder_weights": None if arch == "unet" else weights, "log": log,
+            "encoder_weights": None if arch == "unet" else weights, "target": target, "log": log,
             "note": "R1-R3 + marge 16 exclues de la perte ; val = blocs Z (z//16 % 10 == 3)."}
     (out / f"{name}.json").write_text(json.dumps(meta, indent=1))
     return out / f"{name}.pt"
@@ -219,6 +224,8 @@ if __name__ == "__main__":
     parser.add_argument("--encoder-weights", default="imagenet", help="imagenet ou none")
     parser.add_argument("--name", help="nom du modèle dans runs/proposer640/models/")
     parser.add_argument("--seed", type=int, default=0, help="graine (≠ 0 : ajoutée au nom)")
+    parser.add_argument("--target", choices=("brut", "plein"), default="brut",
+                        help="GT d'entraînement : brut (os ajourés) ou plein (solid_volume)")
     args = parser.parse_args()
     train(args.steps, args.batch, lr=args.lr, arch=args.arch, weights=args.encoder_weights,
-          name=args.name, seed=args.seed)
+          name=args.name, seed=args.seed, target=args.target)
