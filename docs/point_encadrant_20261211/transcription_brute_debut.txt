@@ -1,0 +1,315 @@
+[00:00] Le projet FUNERIA a été réalisé avec le soutien de la FUNERIA, l'entreprise de la FUNERIA, l'entreprise de la FUNERIA, l'entreprise de la FUNERIA, l'entreprise de la FUNERIA.
+[00:31] C'est quoi qui rentre, c'est quoi qui sort ?
+[00:35] Au début c'était juste l'intégration en lunettes, mais après on a juste remplacé en lunettes les mêmes entrées et les mêmes sorties mais le modèle il est différent.
+[00:48] On a fait les mêmes tests, les mêmes emplacements des points du ResNet.
+[00:55] On a fait deux approches. La première approche, c'était un ResNet qui est pré-entraîné déjà, avec un MajNet, je crois.
+[01:04] Et un ResNet de zéro. Le résultat qu'on a obtenu sur la graine zéro, c'était 24 pour la graine 1.
+[01:16] Après, c'était 27. C'était un peu amélioré.
+[01:19] Après, on a fait ça, c'était l'initialisation.
+[01:26] C'est quoi la différence entre les 0 et 1 ?
+[01:33] C'était les mêmes mais des batchs différents.
+[01:35] Donc il n'y a pas de progression, si on en faisait 3, c'est pour être 26 ?
+[01:41] Ah oui, c'est ça. C'est des tests différents pour qu'on puisse avoir...
+[01:45] Oui, c'est des partitions différentes pour faire des tests, on a des...
+[01:51] D'accord, et donc là, on est bien d'accord, c'est les codes de ResNave qui sont adaptés dans le UNEV, qui sera entraîné de zéro.
+[01:59] La partie des codeurs, par contre, reste à prise, ça reste la même ?
+[02:03] Oui, d'accord.
+[02:05] Ainsi, un autre truc qu'on a fait, c'est qu'on a essayé de ne pas laisser sans deux faire tout, c'est-à-dire qu'on a ajouté des règles pour la fusion.
+[02:14] On a trouvé que beaucoup d'eau qui sont fusionnées entre eux, c'est-à-dire deux eaux qui ne sont pas les mêmes, sont la même classe.
+[02:23] Et Saint-Denis ne vérifie pas que c'est le même eau ou c'est différent.
+[02:27] On a ajouté des règles qui permettent à Saint-Denis de savoir si c'est justement de séparer les eaux et d'avoir des classes plus concrètes.
+[02:44] Oui, il me semblait que la dernière fois, il y avait deux problèmes, trois obstacles, soit la sur-séquentation directe où un os va se retrouver en plusieurs morceaux, alors qu'on voit bien que ça ne vient,
+[03:07] Et l'autre, effectivement, comme tu dis, à un moment, il va fusionner un peu, il fusionne trop,
+[03:11] puis il y a deux morceaux d'eau qui sont connectés l'un à l'autre,
+[03:18] alors qu'on voit bien que ça devrait être deux eaux séparées.
+[03:24] C'est ça ? J'ai bon ?
+[03:25] Oui, c'est ça.
+[03:28] Dans le pipeline précédent, si je me souviens bien,
+[03:33] je proposais de ne pas commencer
+[03:37] direct par la séparation
+[03:39] il y avait un pipeline
+[03:42] où il y avait
+[03:43] une route à partir
+[03:45] d'une veille de courant
+[03:47] où ça marchait moins
+[03:50] et une route à partir
+[03:53] d'une pré-segmentation
+[03:54] à partir d'un unit
+[03:55] à l'époque c'était un unit non entraîné
+[03:57] enfin non pré-entraîné
+[03:59] et ensuite en deuxième étape
+[04:02] Tu commençais par une séparation. C'était l'histoire des graines d'objets, des graines de cœur.
+[04:13] Et ensuite, en quittant, j'étais moyen persuadé que c'était vraiment utile de dissocier directement des différents objets.
+[04:25] Parce qu'on avait des problèmes de sur-segmentation, bon bref, c'est ce qui a causé le problème.
+[04:32] Est-ce que vous avez essayé d'inventer la dernière étape, qui est celle de fusion,
+[04:37] avec celle de sur-segmentation du début ?
+[04:42] Ah, c'est-à-dire de prendre le début et de l'insérer à la fin, justement pour avoir un genre d'encodeur-décodeur le même ?
+[04:50] C'est même, après encodeur-décodeur, c'est vraiment, c'est pas du UNET, c'est vraiment le traitement, le traitement des groupes,
+[04:57] le traitement des segmentations produites par UNET.
+[05:01] Le UNET, il était bon, la dernière fois en tout cas, à détecter des choses.
+[05:07] Il voyait, voilà, effectivement des trucs qui sont, des fois il y a des trucs qui sont collés et il voit un seul objet, c'est triste,
+[05:16] Par contre, des fois aussi, l'objet a plusieurs morceaux, alors que nous on voit bien que c'est un os long, une forme très allongée,
+[05:22] et puis on voit, détecter trois trucs, c'est quand même pas bon.
+[05:27] Et on avait toujours cette découverte entre ce qu'il faut séparer plus ou fusionner plus.
+[05:33] Et pour moi, l'approche que vous aviez, c'était déjà de séparer plus.
+[05:37] C'est ça, on est d'accord ?
+[05:39] Oui, c'est ça.
+[05:40] C'était, il faisait les graines de cœur, et ensuite il faisait du water-shell pour fusionner, et ensuite il donnait ça.
+[05:47] Alors, le water-shell, normalement, c'est pour séparer les deux.
+[05:54] C'est un truc qui... C'est un truc de séparation.
+[06:02] En fait, si...
+[06:10] Il part d'un lunette, il propose des segmentations sur une image, qui vont être ensuite utilisées
+[06:29] pour faire des comptes qui vont être propagés.
+[06:31] Alors la propagation finalement, c'est plus le problème, ça pose plus de problèmes.
+[06:34] Une fois qu'on lui donne un bon compte, il peut se dérouler.
+[06:38] Vous aviez comparé les points et les boxes. Les boxes, finalement, c'est mieux, parce que ça évite que ça explose.
+[06:45] Donc ça, c'est quand même une bonne pratique. Mais l'idée, évidemment, c'est de trouver une box qui est en cadre à peu près de l'objet.
+[06:52] Si tu donnes une box qui fait l'image, bonne chance. Bonne chance au segment de tennis.
+[06:58] Et il y a une étape qui était une étape de grosse traitement des données de segmentation
+[07:09] de l'unité.
+[07:10] Et ce qui vient maintenant c'est justement ce truc-là de séparation, après il y a
+[07:15] la séparation, la propagation et après il y a les fusions à la fin.
+[07:18] Et la dernière façon que je proposais c'était d'inverser, de commencer quasiment plus par
+[07:24] C'est une fusion que par une séparation qui s'enlâche.
+[07:30] Ça fait du sens.
+[07:33] Vous n'êtes pas partis sur cette piste là ?
+[07:36] Je suis en train de recoller les wagons.
+[07:38] Je ne vous dis pas de ne pas les faire ou de ne pas les faire.
+[07:40] Je suis en train de les séparer parce que là c'est...
+[07:44] Là c'est intéressant aussi mais on continue là du moins.
+[07:49] J'ai fait un peu de test sur R1 et R2, ça montrait un peu ce que l'on peut voir ici.
+[08:08] En utilisant juste une aide, avant c'était 8 sur 67, maintenant c'est 12 sur 67 avec 12% en mélange.
+[08:20] 12% en mélange, ça veut dire ?
+[08:23] Ça veut dire que les classes trouvées s'étaient mises dans la même classe car c'était proche.
+[08:29] D'accord, ok, ok.
+[08:33] Après, en réglant ça, c'était mieux.
+[08:37] Plus on mélange, en trouvant plus d'eau, le pourcentage est mieux.
+[08:42] Avec le nombre de trouvées, il est mieux.
+[08:45] Plus de mélange avec plus d'eau trouvée.
+[08:48] Plus de mélange, c'est quoi la différence ?
+[08:52] En fait, ici, c'est le pourcentage des classes mélangées.
+[08:56] Oui, je veux dire, par exemple, entre cette ligne-là et cette ligne-là, c'est quoi ?
+[08:59] C'était juste le problème de la fusion réglée, un peu le paramétrage.
+[09:07] D'accord.
+[09:07] Oui, c'est ça.
+[09:09] Les mêmes modèles, tout est le même, avec les réglages de fusion, avec l'interrogation.
+[09:16] D'accord, c'est quand même le pipeline dont je parlais, il y a 30 secondes.
+[09:20] Oui, c'est ça.
+[09:21] D'accord.
+[09:22] Donc ça, c'est vraiment le résultat final.
+[09:24] Oui, c'est le résultat final.
+[09:25] C'est juste que la propagation, c'est...
+[09:29] une image, un test qu'on a fait pour vérifier, on a pas essayé tout le pipeline pour vraiment
+[09:37] avoir un résultat concret et personnellement, mais juste un test qui est apparent, qu'on
+[09:42] peut juste montrer, qu'on peut s'appuyer.
+[09:44] C'est important de regarder les images, voilà, c'est absolument possible.
+[09:47] Et là, c'est très propagation.
+[09:49] Oui, d'accord, je suis d'accord, c'est très propagation.
+[09:52] On est sûr qu'on parle des bons points, c'est ça.
+[09:54] Un autre truc qu'on veut parler, c'est que sur 5.2, il y a deux modes, ça peut être le GT brut, qui ne filtre pas, et le GT après le filtrage, on a essayé les deux, et ça donnait le brut...
+[10:10] C'était l'idée de remplissage dont vous nous aviez parlé une fois précédemment, on l'a testé.
+[10:15] Donc il y en a un, c'est avec et sans fermeture ?
+[10:19] Ouais. Le premier donne 27,67, 22,63 et le deuxième il est plus bon, il est parfait.
+[10:28] Il est vraiment meilleur, c'est sûr.
+[10:30] Il est vachement meilleur.
+[10:32] Ah bah ça c'est un résultat.
+[10:34] C'est un résultat qu'on comprend.
+[10:37] C'est juste les plafonds du sein 2. En voyant juste les modes, en explorant, on a trouvé le plafond en se faisant juste sur le sein 2, le seul.
+[10:48] C'est ça les plafonds, voilà.
+[10:52] Donc les eaux bouchées et les eaux fondueuses, les eaux de médecins, ça a des termes typiques,
+[11:00] mais je pense que personne en français ne les a jouées.
+[11:03] Ah oui, en fait, le document, tout le document, il est fait par les gars,
+[11:06] pour juste donner tout ce qu'on a fait.
+[11:11] Je rentre dans un document.
+[11:13] Ok, ça marche, ça marche.
+[11:15] Je ne l'ai pas écrit, donc c'est juste un document que j'ai généré pour montrer les résultats faits, les documents, tout ça, pour enlever.
+[11:25] Donc, ça montre que ça, on est d'accord avec ça.
+[11:29] Ceci, c'est après la propagation.
+[11:30] Entre le live et la vidéo, c'est ça qu'on va enregistrer ?
+[11:35] Ah oui, c'est ça. En essayant le truc de la fusion, c'est ça. C'est après.
+[11:45] c'est pas mal
+[11:47] c'est le vide
+[11:49] donc
+[11:51] sur sur sur
+[11:53] c'est après propagation
+[11:55] et donc
+[11:57] c'est avec le pipeline
+[11:59] uniquement
+[12:01] dans la deuxième ligne
+[12:03] c'est uniquement avec ça comme ground trousse
+[12:05] comment ?
+[12:07] avec les eaux bouchées comme ground trousse
+[12:09] y compris pour le u-neck
+[12:11] y compris pour ça
+[12:13] Oui, c'est ça. En fait, on a essayé avec le pipeline dernier qu'on a obtenu juste en changeant le paramètre SAM2.
+[12:23] Quel paramètre SAM2 ?
+[12:25] Le paramètre, ce n'est pas sur SAM2, mais sur l'entrée qu'on a vu. Il y en a des vides comme Noélie.
+[12:33] Là, on a le premier bruit, le jeté brut, qui donne l'entrée elle-même.
+[12:42] Et après, on a le plan qui fait des filtres sur les eaux qui détectent des glaces.
+[12:55] Et après, il filtre pour savoir est-ce qu'il y a un eau ou non.
+[12:59] Oui, dans la stérilisation, il y a que les eaux et l'eau.
+[13:02] Est-ce que c'est vous qui avez appliqué la fermeture sur les images d'entrée ?
+[13:10] Non, pas du tout. C'était juste le modèle, tout simplement.
+[13:17] Donc là, même modèle, vous demandez de faire une fermeture.
+[13:23] C'est pour l'aider, essentiellement, c'est pour aider le ResNet,
+[13:37] et éventuellement pour aider Sam, encore que Sam a l'air moins sensible à ça,
+[13:43] puisqu'il arrive à détecter les outils plongés, même quand il y a plein de trous au milieu.
+[13:49] Cette aide, c'est de tester deux datasets, deux ground tools différents,
+[13:53] Un, ce sont exactement ceux que vous avez amenés, qui ont été produits par l'étudiante, etc.
+[14:00] Et l'autre, dans lequel il y a eu une opération d'appliquer, à votre charge, c'est un truc, c'est morphological closing que ça s'appelle,
+[14:11] de trois, par contre, on peut choisir des nombres, ça peut être trois, cinq, voilà, et le but c'est de fermer ça,
+[14:18] de fermer l'océan à l'intérieur des eaux spongieuses, mais ça c'est à vous de le faire, c'est tout modèle d'apprendre ce truc-là en fait.
+[14:27] Celle-là c'est juste l'idée, c'est pour l'archéologue, alors qu'il va utiliser le modèle à la fin,
+[14:32] donc il va avoir du truc à traiter il y a des eaux spongieuses, est-ce qu'il va devoir faire un petit pré-traitement sur les données d'entrée
+[14:38] pour faciliter un peu le boulot du net, ou est-ce qu'il va laisser les trucs tels qu'à eux ?
+[14:43] Et là ce que je n'arrive pas à comprendre c'est à quel moment a été appliqué l'opération de fermeture en fait.
+[14:47] C'est au niveau de l'unité, au niveau de l'encodage. L'unité, elle est apprise sur toutes les données, donc il a un threshold sur lequel il filtre.
+[15:04] Le threshold ici, c'était 0,7 et en se basant sur ce threshold, il filtre tout simplement. C'est un filtre de nôtre.
+[15:14] En gros, tout ça, c'était juste un test pour voir le piste qu'on va s'appuyer sur le cœur.
+[15:22] Donc, il fait un filtre sur l'ion ?
+[15:25] Non, c'est la carte.
+[15:28] car je pense que je pense que c'est ce que vous avez vous avez fait mais je
+[15:43] pense que vous n'avez pas l'expliquer ou en tout cas pas la façon telle que
+[15:47] voilà c'est moi qui comprend rien ça peut être ça aussi mais j'arrive toujours pas
+[15:51] à savoir dans les deux cas c'est des eaux spongieuses à jouer que vous avez
+[15:55] et dans le deuxième cas vous avez laissé le u-net faire je sais pas quelle opération pour remplir les troncs
+[16:03] j'ai pas compris la question en fait en gros c'était juste un diagnostic en gros du SAM2
+[16:15] pour voir les résultats sur le gt c'est à dire ici en utilisant des boîtes parfaites sur les
+[16:24] deux sur le 2 r1 et r2 les trucs qu'on a trouvé sur le gtb qu'on a tel qu'elle est avec les marches
+[16:37] on a trouvé le résultat premier en enlevant et les résultats qu'on a trouvé et en ajoutant des
+[16:48] filtres en enlevant les filtres on a trouvé le deuxième c'est à dire que c'est le résultat sans
+[16:53] avoir la partie filtrasse oui mais c'est quoi comme filtre en fait en gros c'était la dernière
+[17:04] partie de lunettes que vous avez dit c'était intégré dans lunettes en premier c'était pas
+[17:11] Le seul modèle qu'on a fait, c'était une piste que j'étais sur le quai tout seul
+[17:17] et j'ai essayé de bricoler là-dessus pour voir ses résultats et c'est tout.
+[17:23] C'était vite.
+[17:27] Ok, je veux bien voir des images intermédiaires ou des trucs comme ça,
+[17:33] où ça a l'air de marcher mieux en tout cas d'après les noms,
+[17:36] mais je ne sais pas ce qui s'est passé en fait.
+[17:39] Je vais essayer de re-phraser, je ne sais pas si c'est français ce mot,
+[17:43] Mais je crois que du coup, il a pris d'un côté, il a entraîné d'un côté le unel sur les os sans modification et de l'autre sur les os avec fermeture et ensuite avec ces deux unel, il est envoyé dans un SAM2 pour voir lequel, ensuite SAM2 arrive à faire les meilleurs résultats.
+[18:04] C'est ça que je voulais savoir, c'est exactement ça que je demandais, c'est pile, il faut être clair sur c'est quoi les données d'entraînement, là vous avez deux données d'entraînement d'apprentissage qui sont différentes, il y en a une qui est après le traitement, le seul truc que je veux c'est la fermeture, elle est appliquée à quel mot, est-ce que c'est vous qui l'avez faite, est-ce que c'est le modèle qui l'a fait ?
+[18:31] Non, c'est pas le modèle, c'est nous.
+[18:33] Est-ce qu'il y a un moment ?
+[18:35] Oui, c'est écrit morphologique closing, disque, égale 3, par exemple.
+[18:40] En gros, le dilemme, c'était qu'avant la fusion, on trouve des eaux.
+[18:46] Est-ce que c'est le problème de la fusion ?
+[18:49] On veut clairement séparer les eaux qui sont séparées,
+[18:53] les eaux qui ne sont pas les mêmes, on ne veut pas les poser dans la même classe.
+[18:58] Ça, c'est le premier dilemme, mais il reste un truc.
+[19:01] très important, c'est qu'on doit trouver le plus possible d'eau.
+[19:05] C'est-à-dire qu'on doit trouver un grand pourcentage
+[19:09] des eaux qui se trouvent là-bas,
+[19:13] et avec ça, on doit séparer les eaux dans les classes cohérentes.
+[19:17] En fait, le problème, au début, c'était
+[19:21] qu'il y en a beaucoup dans l'urne, des eaux qui sont spongieuses.
+[19:25] Des eaux qui se trouvent...
+[19:29] n'arrivent pas à les retrouver. Là, ici, le modèle ne trouve pas le truc comme ça.
+[19:36] Tac. C'est un peu dommage, mais ça reste pas mal. Mais c'est ça ce qu'on a fait,
+[19:52] c'est qu'on a essayé de vraiment préparer un truc pour tester est-ce que ça marche
+[19:57] avant pour ça c'était c'était pas un résultat final mais c'était un diagnostic pour partir
+[20:04] Oui, oui, je ne suis pas en train de vous dire les résultats finales, mais vous allez juste comprendre les qualités appliquées ou pas aux données d'entraînement.
+[20:13] Donc, ça a l'air d'aider de donner des données qui ont eu subi une modification, parce qu'il ne va pas s'emmerder à détecter chacune, on appelle ça des travécues,
+[20:22] les petites parties se penchent sur le chacune, enfin, c'est une contre, on appelle ça l'être
+[20:29] vécu, donc il va pas s'emmerder à détecter, à segmenter le chacune des petites contrées,
+[20:33] parce que ça va vraiment le mettre devant, et sans doute, ça, ça doit aider à sur-segmenter
+[20:36] les petites contrées. Donc, ça veut dire que, comme résultat, ça vaut le coup d'utiliser
+[20:43] des données d'entraînement qui sont un peu prétraitées avec un petit bouchage d'étroits.
+[20:49] Là on voit le pipeline, au départ après la fusion, après on a changé, on a pris sur
+[21:01] les GT plans, les données qu'on a trouvées, là c'était sur le bruit, ça c'était sur
+[21:09] le plan, ici on a ajouté aussi la fusion rééglée, avant on a fait une fusion avec
+[21:16] après on a réglé comme je vous ai montré ici, on a réglé la fusion pour qu'on puisse avoir des améliorations un peu
+[21:25] et je crois que c'est mieux
+[21:34] Oui c'est mieux, je ne sais pas c'est quoi ce furent 134, c'est le nombre d'ossements qu'il y a dedans ?
+[21:39] Oui c'est le nombre de classes trouvées au niveau du truc segmenté à la main
+[21:45] mais c'est en fait en gros c'est les tests de finale les tests finaux sont pas ça ils sont
+[21:56] pas du tout ça donc c'est c'est c'est pas une gloire du tout c'était le truc des trucs pour
+[22:01] avoir vraiment voir le piste sur lequel on va on va s'appuyer comme je dis c'est juste
+[22:12] les diagnostics qu'on vient d'utiliser, et après voilà.
+[22:17] Non mais pour les réactions désynthétisées, là vous avez ajouté au moins deux trucs
+[22:24] différents par rapport à ce qu'il y avait au début, donc c'est de remplacer une lunette
+[22:27] par un lunette pré-entraîné, quand vous l'avez entraîné, vous avez regardé s'il
+[22:32] fallait entraîner tout l'encodeur, ou juste peut-être les dernières couches, comme ça ?
+[22:37] En fait, ça passe sur l'école, maintenant on n'a plus à entraîner, c'est très vite.
+[22:43] Ok, comme répétement, je veux dire, peut-être que ce n'est pas nécessaire d'entraîner les premières, je ne sais pas trop en fait.
+[22:48] Les premières, elles sont censées détecter les détails à faible distance, et puis ce qu'on veut, c'est ce qui pose problème.
+[22:56] Bon, en tout cas, si ça pose, enfin, si ça ne rallonge pas les métaux, le décodeur lui, il est entièrement entraîné,
+[23:06] il part de rien je suppose
+[23:09] le modèle
+[23:13] j'ai pas entendu
+[23:14] quand vous avez placé l'encodeur
+[23:17] du net par le ResNet
+[23:18] ah oui, on avait deux modèles
+[23:20] on avait le ResNet entraîné de zéro
+[23:22] très entraîné avec l'ImageNet
+[23:25] on a pris les poids
+[23:27] tel quel
+[23:28] le modèle
+[23:31] entraîné de zéro, c'était mieux
+[23:32] le modèle
+[23:35] en traitement de 0, c'était mieux ?
+[23:36] Ouais.
+[23:39] Ok.
+[23:41] Voilà.
+[23:42] On va dans la crainte 0.
+[23:44] D'accord.
+[23:46] Ouais, alors, tant que c'est mieux...
+[23:48] Non, c'est pas mieux, c'est la croissance.
+[23:50] Une fois, c'est 27, une fois, c'est 29.
+[23:52] C'est ça ?
+[23:52] C'est équivalent.
+[23:56] C'est...
+[23:57] Si je vois le dice over...
+[23:59] Alors, en plus, le dice, sur quoi il est calculé ?
+[24:01] Est-ce que c'est sur les eaux pleines ou les eaux...
+[24:03] Les eaux...
+[24:04] Ajourées ?
+[24:05] 0,816, 0,821, c'est pareil, mais à la limite, ce qui m'étonne quand même, c'est que le Resnet lui, là c'est le modèle dont on parlait il y a deux semaines à peu près, avec 3-4 couches, pas beaucoup plus,
+[24:27] Vous voyez ici combien il y a de couches d'oresnets, il y en a des dizaines, non ?
+[24:32] Ouais, c'était neuf.
+[24:36] Donc il y a beaucoup plus de paramètres de couches d'oresnets que dans les lunettes classiques que vous avez utilisées, je pense.
+[24:42] Ouais, c'est ça.
+[24:44] Et malgré tout, les résultats sont équivalents, voire même meilleurs si on...
+[24:49] Ouais, on va dire que c'est équivalent, parce qu'entre 824 et 821, on ne voit pas beaucoup de différence, même 816.
+[24:56] Ça fait que de remplacer ou d'utiliser ou pas un bracelet, ça ne fait pas grand-chose finalement.
+[25:02] En gros, ça c'était juste des pistes qu'on était sur.
+[25:09] La grande question c'était l'aura avec le 5-2, ce qu'on essaie de faire maintenant.
+[25:19] Oui, ok, d'accord, et il y a RST.
+[25:22] Juste un coup de passe à Laura, une dernière option que l'utilisable et l'exploiteur,
+[25:30] soit avec un unit, soit avec un RASnet, etc., c'est de faire de l'entraînement auto-roulant vers l'idée.
+[25:35] Autosupervisé, en fait, ça c'était un puits que j'ai mis à côté.
+[25:42] Il n'existe qu'un scanner, ça s'appelle SP141, entièrement annoté.
+[25:48] et les annotations, les images, comme je vous l'ai expliqué, sont en annotation à exploiter.
+[25:54] Donc, voilà, je l'ai mis car je l'ai déjà exploité, voilà.
+[26:01] Donc vraiment, auto-circumcisé.
+[26:04] On l'a entièrement annoté, il y a auto-circumcision, justement, il n'y a pas besoin d'annotation.
+[26:10] C'est une manière d'entraîner l'emploi du modèle, reproduire les images d'entrée, d'entrée.
+[26:15] L'idée c'est d'être dans l'image en entrée, avec des perturbations, avec du bruit, avec des pixels qui montrent, des trucs comme ça.
+[26:24] Et à demander aux unités qui peuvent être basées sur le ResNet aussi, de reproduire la même image.
+[26:32] Alors c'est sûr qu'en sortie, tu ne vas pas voir une tête qui va prédire os ou pas os.
+[26:40] Tu vas avoir quelque chose qui va prédire 0 à 256, pour chaque pixel, le modèle va essayer de redonner le même valeur que le pixel d'entrée sur plein d'images.
+[26:56] Et ça, c'est une méthode qui est utile dans le cas où on n'a pas énormément d'annotations,
+[27:02] parce qu'à notre cas, on n'a pas des milliers d'urnes funéraires à montrer.
+[27:06] J'en ai d'autres, c'est quand même un peu augmenté de corpus.
+[27:09] En tout cas, l'idée, c'est d'apprendre au modèle à s'acclimater aux données sur lesquelles il va ensuite travailler.
+[27:22] Juste pour ne pas oublier, j'ai oublié certainement les mots, je voulais juste compléter avec vous jusqu'à la fin pour qu'on puisse...
+[27:30] C'est pas tout à fait faux, enfin non, c'est pas tout à fait vrai.
+[27:38] Notamment auto-supervisé, ça se fait justement avec des données non annotées, ou très peu annotées.
+[27:44] Donc on entraîne le modèle à reproduire les mêmes images qu'il voit en entrée,
+[27:48] ou même à retrouver les images qu'il voit en entrée quand elles ont du bruit par exemple,
+[27:51] quand elles ont de la déformation ou des trucs comme ça.
+[27:54] Eux, c'est ce qu'ils font là-bas.
+[27:57] Quand tu fais de l'augmentation de données, c'est un petit peu ça aussi.
+[28:00] Mais là, l'idée c'est de le faire sur une image complète, enfin sur des séries d'images complètes.
+[28:06] Et de cette façon-là, on espère que le modèle va répondre à quoi ressemble une urne en fait,
+[28:11] à quoi ressemble le genre d'image sur laquelle après il va être utilisé pour travailler, pour faire là pour le coup la vraie segmentation.
+[28:16] Quand on fera la vraie segmentation, il y aura juste à remplacer la prédiction du modèle
+[28:21] qui cherche à prédire des valeurs de pixels, à lui faire prédire une vraie segmentation cette fois-ci.
+[28:31] Donc ça peut être une manière d'auto-entraîner le modèle, et là, il n'y a qu'à le laisser tourner.
+[28:36] Ça peut être mon office, par contre.
+[28:38] Ça marche.
+[28:39] Oui, c'est bon.
+[28:40] En fait, à mon avis, on a fait ça au niveau du projet à l'école, qui s'appelle IRM et tout ça.
+[28:46] Oui, ça marchait vachement.
+[28:48] C'est vachement meilleur.
+[28:49] Il y a la convocation légère, on a fait la convocation moyenne, on a fait la convocation légère, ça a marché bien, et la moyenne a mis un peu le...

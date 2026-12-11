@@ -1,0 +1,137 @@
+[29:00] Là aussi, balance stacker aussi. Voilà, on peut l'utiliser à la fin du début, c'est ça, et pour qu'on puisse avoir de bons résultats.
+[29:21] On peut parler maintenant de l'aura ? Je crois que c'est un milestone du projet, je crois.
+[29:28] Oui, c'est un truc que ça m'aurait intéressé de savoir si ça permettrait de mieux donner des meilleurs résultats, même s'il a l'air de bien propager au moins samedi 2.
+[29:43] Mais oui, c'est quoi le problème ?
+[29:49] En fait, maintenant, l'entraînement est déjà lancé sur le serveur d'Hyperb, j'ai essayé d'entraîner l'aura en principe sur les données de ce qu'on a pour qu'on puisse avoir un aura entraîné, pour qu'on puisse vraiment avoir un truc qui marche, mais on verra, je ne sais plus, je ne sais pas le résultat maintenant, ça va être après.
+[30:19] Alors, avec l'aura, on rajoute des petites matrices sur lesquelles on va faire l'apprentissage.
+[30:27] On ne va pas faire l'apprentissage sur les données d'origine du modèle.
+[30:33] Et là, c'est à quel niveau ?
+[30:35] Dans SAM2, par exemple, on peut entraîner l'encodeur du masque, l'encodeur d'image complète, je ne sais pas quoi d'autre.
+[30:46] Et là, c'est à quel niveau, en fait, que vous vous situez ?
+[30:49] Il faut vraiment voir le niveau d'utilisation de l'aura, le niveau des performances ainsi
+[31:06] que le niveau d'entraînement, c'est pas facile mais c'est à voir, on doit pas prendre
+[31:15] Mais surtout il faut savoir où est-ce qu'il intervient, est-ce qu'il intervient à chacune des étapes de SAF2 ou où est-ce qu'il intervient à des étapes précises ou juste à quelle description qu'il y a d'ailleurs, il y a deux encodeurs, on est d'accord dans ce moment ?
+[31:32] Oui c'est ça.
+[31:33] Il y a le masque et l'image.
+[31:34] Oui, mais serait-ce que ça, ça me ferait la peine de savoir, je suppose que pour les masques par exemple, ça prend moins de ressources que d'entraîner sur l'encodeur de l'image.
+[31:45] Si vous n'avez pas d'avis sur la question.
+[31:48] De toute façon, on a lancé des préparations différentes, à voir après ce qu'on va utiliser, ce qu'on va réentraîner, ce qu'on va prendre et régler pour faire des situations d'entraînement.
+[32:04] On vient de faire ça, ce n'est pas élaboré, il faut essayer, mais il faut garder une trace des différents trucs qui marchent.
+[32:25] Ouais, des différentes... un peu comme un plan d'expérience en fait.
+[32:29] Il y a plein, une fois de plus avec le Roi, il y a plein d'autres possibilités.
+[32:38] En gros, on a une piste d'exploitation.
+[32:44] Tout à fait, et il y a deux modalités différentes.
+[32:47] N'oubliez pas que vous pouvez aussi faire apprendre ça à partir des annotations originales,
+[32:55] avec les eaux spongieuses avec les petits trous à l'intérieur, ou à partir des eaux complètement remplies.
+[33:05] Parce que Sam, sans entraînement, quand on lui demande, quand on le clique pile sur un os spongieux, il arrive très bien.
+[33:11] Lui, d'à peu près, il ne s'en vient pas. Je ne sais même pas si Sam peut trouver des objets avec des trous à l'intérieur.
+[33:16] Je ne suis pas persuadé, ça ne me dit rien.
+[33:19] Mais peut-être qu'en entraînement, ça l'aide d'avoir des trucs un peu plus faciles à traiter,
+[33:27] des os avec des images dans lesquelles il y a une segmentation, une fermeture en fait,
+[33:34] pour combler les trous à l'intérieur, ou une partie des trous en tout cas.
+[33:38] Vous avez toujours cette deuxième modalité, même si ça donne l'impression,
+[33:43] d'après les premiers résultats, que c'est mieux d'utiliser les os fermés.
+[33:47] Il faut le savoir à la fin.
+[33:50] Il faut tout retester pour voir vraiment le vrai résultat.
+[33:56] On ne doit pas se baser en gros sur le résultat du premier test.
+[34:04] C'est juste du diagnostic, ce n'est pas un test dernier.
+[34:07] On doit se baser pour retenir le modèle.
+[34:11] C'est ça ce que je voulais dire.
+[34:13] Dernier point, un peu, ça c'est plus au niveau utilisateur, il vaut mieux segmenter
+[34:26] tout, vu que ça reste un petit peu trop accroché les uns avec les autres, que de louper des
+[34:30] morceaux, soit d'avoir des morceaux trop segmentés, c'est vraiment la flèche d'avoir
+[34:38] des morceaux qui changent d'une image à l'autre, ou un os complet qui est en 4 ou 5 morceaux,
+[34:45] c'est vraiment plus vite après à recoller.
+[34:49] Sauf si, alors la dernière fois je vous avais parlé de cette approche de fusion,
+[34:55] vous avez regardé ça, fusion de labels, non.
+[35:00] Hierarchie de commus clustering, labels, non.
+[35:06] C'est peut-être une opération de fusion qui peut avoir son intérêt de faire ressembler des trucs à métro un peu trop segmentés.
+[35:18] Et enfin, tu avais une nouvelle, parce que tu l'as utilisée à quel moment déjà ?
+[35:26] Je vais vous montrer. Là, je l'ai mis sur mon portfolio, sur le projet IRM.
+[35:33] c'est ça en fait c'était avant mon ace on avait des images qui des augmentations de données un
+[35:45] peu bricolé après on a testé un modèle avec lequel ces augmentations de données aléatoires
+[35:56] on a éliminé l'élastique et l'éblure ainsi que le biais. On a essayé aussi le médium dans lequel on a tout fait.
+[36:09] Mais je crois que le light, le léger et l'augmentation qu'on a pris au niveau de l'accuracy c'était mieux.
+[36:21] D'accord, mais sur les images de cerveau, c'était dévoxé du cerveau, comme les urnes, c'était ça.
+[36:38] Oui, d'accord, mais oui, oui, pour faire l'augmentation de l'air, comment entraîner le ResNet ou le U-Net ?
+[36:45] ça mon avis c'était ça
+[36:47] avec ces erreurs au niveau des tests, c'était pas trop puissant mais c'était le mieux qu'on pourrait faire
+[36:56] à bout de mon avis ça corrigé un peu ce truc
+[37:00] ouais, c'est quoi ces points là ?
+[37:03] c'est des images plus ou moins bien classifiées ?
+[37:05] c'est de la segmentation ?
+[37:07] ouais c'est de la classification
+[37:09] ok ok
+[37:14] utilisez-le pour rentrer des trucs un peu raides
+[37:21] miroir, rotation, contraste, bruit, des trucs comme ça, pas trop élastique.
+[37:28] Ouais, moyen de se tester.
+[37:31] Ouais, pas de cisaillement je veux dire, tout ce qui est rotation et miroir évidemment.
+[37:38] Et bruit, n'hésitez pas, et contraste aussi, gain aussi si vous voulez.
+[37:43] Donc tout ce qui permet un peu d'augmenter la difficulté pour l'apprentissage du ResNet.
+[37:50] Alors, est-ce que vous arrivez à tout ça en un seul morceau à la fin ?
+[38:14] Comment ça ?
+[38:16] Parce que livrable, ça va être un code que quelqu'un, pas un archéologue,
+[38:22] on va dire que ce soit moi là, pourra lancer sur un dépôt de 2,
+[38:26] c'est un truc comme ça.
+[38:28] Parce que là, je suppose que vous avez plein de pistes.
+[38:31] Dans le moment où on est dispersé, on va merger à la fin, bien sûr.
+[38:34] C'est très important.
+[38:36] vous demanderez, ou vous le ferez vous-même, encore mieux là, des instructions à vous mettre là pour faire le...
+[38:44] Utilisez, ah oui, j'ai déjà dit non, utilisez Pixi pour les dépendances, des trucs comme ça.
+[38:49] Pixi, si vous ne connaissez pas, c'est ultra bien.
+[38:54] Pour gérer les dépendances, vous avez, vous avez...
+[38:57] Alors, c'est tout à l'environnement, les...
+[39:00] Ouais, il n'y a pas de...
+[39:02] ou conda et l'environnement conda aussi, pixi c'est une couche encore par dessus qui gère ça tellement mieux
+[39:10] pour l'instant j'ai jamais eu d'erreur, il y a toujours des merdier avec lupi et tout ça
+[39:16] donc pour vous souhaiter un merge, demandez à avoir un fichier pixi.toml
+[39:24] qui va se débrouiller pour répertorier toutes les librairies qui sont nécessaires, et surtout,
+[39:31] qui va se débrouiller pour faire en sorte qu'elles travaillent ensemble.
+[39:34] Surtout pas de torches et de noopies, des fois c'est un peu merdique.
+[39:39] Et voilà, en gros c'est une couche supplémentaire au-dessus de la conda, puis de l'eau.
+[39:45] J'ai jamais installé les paquets avec conda et voilà.
+[39:51] Voilà, donc si ça passe au-dessus, ça va prendre dans l'un ou dans l'autre en fonction de ce qu'il y a de mieux.
+[39:58] Parce qu'à la fin, il faudra que ce soit un truc intelligible.
+[40:04] Parce que là, je vois bien que vous avez plein de pistes.
+[40:06] À un moment, il faudra peut-être élaguer les trucs qui ne marchent pas.
+[40:08] Il faut tester, et puis des fois, il faut savoir abandonner des trucs.
+[40:15] On le dit avant, on le dit après ?
+[40:17] Oui, c'est de faire un truc synthétique, pour synthétiser, par exemple.
+[40:31] Il y a plusieurs grosses briques, la façon dont je vois ça.
+[40:35] Il y a les données brutes, ou alors les données avec une fermeture pour simplifier les segmentations.
+[40:42] Ça, c'est un premier axe.
+[40:43] Deuxième axe, c'est quel modèle on utilise pour générer les promptes pour après passer dans SAM.
+[40:50] Là, il y a encore un autre truc. Il y a plusieurs choix possibles.
+[40:55] Soit c'est UNET à partir de rien, soit c'est le RASNET préentraîné.
+[41:02] Et après, il y a l'apprentissage de SAM2.
+[41:08] Et là c'est pas pareil, il y a quand même beaucoup de paramètres, je pense, à savoir où est-ce qu'on va les placer.
+[41:19] Et je pense que notre quatrième brique un peu, ça va être la gestion des labels, des fusions et des trucs comme ça,
+[41:28] en fonction de là où ça se trouve. Est-ce que ça se trouve dès le début ? Est-ce que ça se trouve à la fin ?
+[41:33] fusionner ou séparer les zones qui ont été produites, des fois c'est en 3D dans ce cas là, ça serait plutôt moellement chargé.
+[41:41] Oui c'est ça, essayer de cibler ces trucs là en fait.
+[41:52] Donc quatre points principaux à faire.
+[41:54] La gestion des labels, l'entraînement, les données d'entrée, l'entraînement de SAM et l'entraînement du UNED pour générer les promptes.
+[42:03] Mettez en avant aussi ce qui a déjà été prouvé, il y a des résultats très intéressants sur le fait que c'est mieux de prendre des boîtes que des promptes ponctuelles.
+[42:13] Parmi les résultats qui se dessinent là, ça me semble mieux de faire une petite fermeture avant d'utiliser les données à noter tel quel.
+[42:28] Parce qu'effectivement l'étudiante qui a segmenté ça, elle a fait ça avant très bien, mais limite trop détaillé.
+[42:33] Alors que lui, moi si j'utilise ça en mode fluide, que je clique sur un os espongé qui m'entoure l'os espongé, je suis très content.
+[42:41] je suis plus content que d'avoir des petits trucs un par un à l'intérieur.
+[42:45] Si ça m'intéresse, je pourrais les re-segmenter séparément derrière.
+[42:49] Donc ça, c'est le deuxième apport qui est vraiment intéressant.
+[42:53] Troisième apport qui est intéressant, c'est que Sam 2 est une autre page, pas si mal quand même.
+[42:57] Je crois qu'on a bien réussi à lui dire ce qu'il fallait regarder.
+[43:07] C'est au moins les trois premiers enseignements.
+[43:09] Et effectivement, pour l'instant, les difficultés, c'est de donner des promptes vraiment correctes,
+[43:14] de gérer ces histoires de labels qui sont soit trop segmentées, soit trop fusionnées.
+[43:22] Sachant que moi, si je dois choisir entre les deux mots, je préfère qu'elles soient fusionnées que segmentées,
+[43:29] parce que vraiment, trop, c'est pareil.
+[43:32] Et dans SAM2, il y a quand même des paramètres aussi, j'ai déjà dit, sur la taille maximale de ce qui est détecté, le pas explosé et l'image à l'autre.
+[43:44] Est-ce qu'on est bon ?
+[43:48] Oui, parfait.
+[43:49] C'est bon.
+[43:51] Ben ouais, envoyez-moi un truc là que je pourrais lire avant la semaine prochaine.
+[43:55] Comme ça, je découvrirai moins.
+[43:58] Surtout que c'est jamais la semaine prochaine.
+[43:59] Ce sera moins découvert.
+[44:02] J'y arriverai plus tôt.
+[44:03] Comme ça, on pourra partir à 1h à la l'arrivée.
