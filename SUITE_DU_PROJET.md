@@ -136,3 +136,8 @@ Ordre : protocole, puis A, B, C, D. Chaque option est mesurée contre la même r
     réglages de fusion donnent entre 51 et 55 : le gain ne tient pas à un réglage chanceux.
   - Contre le GT brut, le score baisse (27 à 22) : c'est attendu, les os sont rendus pleins.
   - Les objets à cheval sur deux os remontent (R1 : 8 à 18). Plafond avec boîtes parfaites : 112.
+- 11/12 : décision de l'équipe (Florian, Noé, Discord) : les encadrants avaient dit que combler
+  les os spongieux n'était pas gênant, et conseillé une fermeture des masques pour les avoir
+  pleins. **Le GT plein est la référence principale** ; U-Net retenu :
+  `unet_resnet34_none_plein` (seuil cœur 0,3), fusion écart 10 / IoU 0,3 / sans inclusion.
+  Idée de Noé : un U-Net qui « débouche » ensuite les masques pleins, si on veut aussi le GT brut.
