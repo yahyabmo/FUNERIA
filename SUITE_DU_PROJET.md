@@ -121,4 +121,18 @@ Ordre : protocole, puis A, B, C, D. Chaque option est mesurée contre la même r
 
   - Le U-Net appris sur le GT ajouré découpe chaque os spongieux en morceaux, d'où des boîtes
     partielles. Appris sur le GT plein (`solid_volume`, `unet --target plein`), il donne des
-    boîtes six fois plus souvent bonnes. Pipeline complet avec ce U-Net en cours (`plein.sh`).
+    boîtes six fois plus souvent bonnes.
+- 11/12 : pipeline complet avec ce U-Net (`plein.sh`, seuil cœur 0,3), fusion rejouée sur R1 + R2
+  (`refusion --out refusion_r34_plein`, 30 réglages) :
+
+  | Pipeline | GT plein R1 / R2 / total (sur 134) | GT brut total (sur 130) |
+  | --- | --- | --- |
+  | Départ (équipe) | 9 / 14 / 23 | 20 |
+  | + fusion avec interdictions + ResNet34 | 16 / 19 / 35 | 27 |
+  | + U-Net appris sur le GT plein, même fusion (20 / 0,5 / 0,6) | 28 / 19 / 47 | 16 |
+  | **+ fusion re-réglée (écart 10, IoU 0,3, sans inclusion)** | **33 / 21 / 54** | 22 |
+
+  - Contre le GT plein, on passe de 35 à 54 os (+54 %), de 23 à 54 depuis le départ. Huit
+    réglages de fusion donnent entre 51 et 55 : le gain ne tient pas à un réglage chanceux.
+  - Contre le GT brut, le score baisse (27 à 22) : c'est attendu, les os sont rendus pleins.
+  - Les objets à cheval sur deux os remontent (R1 : 8 à 18). Plafond avec boîtes parfaites : 112.
