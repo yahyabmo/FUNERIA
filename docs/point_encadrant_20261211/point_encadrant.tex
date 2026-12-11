@@ -154,14 +154,25 @@ remontent un peu (R1 : 8 à 18).}
 ResNet34, GT brut). Vert : os retrouvé ; rouge : mélange de plusieurs os ; gris : autre.}
 \end{center}
 
-\section{En cours}
-\begin{itemize}
-  \item Trois variantes du U-Net plein, pour mieux séparer les os qui se touchent :
-        ResNet50, entrée de 5 coupes au lieu de 3, entraînement deux fois plus long.
-  \item Il reste de la marge : 54 os retrouvés contre 112 avec des boîtes parfaites.
-        Sur les coupes clés, les boîtes ratées se répartissent entre os coupés en morceaux,
-        os mélangés, os invisibles pour le U-Net et boîtes décalées.
-\end{itemize}
+\section{Variantes du U-Net plein : un plateau}
+Trois variantes testées pour mieux séparer les os qui se touchent, mesurées sur les boîtes
+des coupes clés (556 parties d'os, R1 + R2, meilleur seuil de cœur pour chacune) :
+\begin{center}
+\begin{tabular}{lc}
+\toprule
+U-Net appris sur le GT plein & Bonnes boîtes \\
+\midrule
+ResNet34 (retenu) & 49\,\% \\
+ResNet50 & 49\,\% \\
+ResNet34, entrée de 5 coupes & 50\,\% \\
+ResNet34, entraînement deux fois plus long & 49\,\% \\
+\bottomrule
+\end{tabular}
+\end{center}
+\retenir{ni un réseau plus gros, ni plus de coupes voisines, ni un entraînement plus long ne
+changent la qualité des boîtes. Il reste de la marge (54 os contre 112 avec des boîtes
+parfaites), mais elle demandera une autre façon de séparer les os : os coupés en morceaux,
+os mélangés et os invisibles pour le U-Net se partagent les échecs à parts à peu près égales.}
 
 \section{Questions pour l'encadrant}
 \question{peut-on confirmer que le \textbf{GT plein} est la bonne référence pour le chiffre

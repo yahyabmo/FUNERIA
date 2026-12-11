@@ -141,3 +141,8 @@ Ordre : protocole, puis A, B, C, D. Chaque option est mesurée contre la même r
   pleins. **Le GT plein est la référence principale** ; U-Net retenu :
   `unet_resnet34_none_plein` (seuil cœur 0,3), fusion écart 10 / IoU 0,3 / sans inclusion.
   Idée de Noé : un U-Net qui « débouche » ensuite les masques pleins, si on veut aussi le GT brut.
+- 11/12 : variantes du U-Net plein, boîtes mesurées par partie d'os (`diag_prompts --parts`,
+  556 parties R1 + R2, meilleur seuil cœur) : ResNet34 49 %, ResNet50 49 %, ResNet34 à
+  5 coupes 50 %, ResNet34 24 000 pas 49 %. Plateau : capacité, contexte et durée n'y changent
+  rien. Échecs restants à parts à peu près égales : os coupés, os mélangés, os invisibles.
+  Le U-Net retenu reste `unet_resnet34_none_plein`.
