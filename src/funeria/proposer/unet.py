@@ -121,7 +121,7 @@ def load(path, device="cuda") -> nn.Module:
 
 
 def train(steps=8000, batch=12, patch=256, lr=1e-3, device="cuda", seed=0, arch="unet",
-          weights="imagenet", name=None, target="brut", context=1, aug="leger"):
+          weights="imagenet", name=None, target="brut", context=1, aug="leger", init=None, freeze=0):
     torch.manual_seed(seed)
     out = OUT_ROOT / "models"
     out.mkdir(parents=True, exist_ok=True)
@@ -132,19 +132,26 @@ def train(steps=8000, batch=12, patch=256, lr=1e-3, device="cuda", seed=0, arch=
     val_s = Sampler(sorted(val_z), patch, seed + 1, target, context)
     val = [val_s.batch(batch) for _ in range(8)]
     model = build(arch, weights, context).to(device)
+    from .unet_ssl import freeze_encoder, load_init
+    if init:                                      # pré-entraînement auto-supervisé (unet_ssl)
+        print("Poids initiaux :", init, load_init(model, init), "tenseurs", flush=True)
+    frozen = freeze_encoder(model, freeze)
     name = name or ("unet" if arch == "unet" else f"unet_{arch}_{weights or 'none'}")
     if target == "plein" and "_plein" not in name:
         name += "_plein"
-    if aug == "fort" and "_aug" not in name:
-        name += "_aug"
+    for flag, suffix in ((aug == "fort", "_aug"), (init, "_ssl"), (freeze, f"_gel{freeze}")):
+        name += suffix if flag and suffix not in name else ""
     if seed and not name.endswith(f"_s{seed}"):
         name += f"_s{seed}"
-    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
+    opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=lr,
+                            weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, lr, total_steps=steps)
     scaler = torch.amp.GradScaler()
     best, log, t0 = -1.0, [], time.time()
     for step in range(1, steps + 1):
         model.train()
+        for m in frozen:
+            m.eval()
         img, tgt, valid = (t.to(device) for t in train_s.batch(batch))
         with torch.autocast("cuda", dtype=torch.float16):
             logits = model(img)
@@ -173,7 +180,7 @@ def train(steps=8000, batch=12, patch=256, lr=1e-3, device="cuda", seed=0, arch=
     meta = {"train_slices": len(zs) - len(val_z), "val_slices": len(val_z), "best_val_dice_fg": best,
             "steps": steps, "batch": batch, "patch": patch, "lr": lr, "arch": arch, "seed": seed,
             "encoder_weights": None if arch == "unet" else weights, "target": target, "context": context,
-            "aug": aug,
+            "aug": aug, "init": str(init) if init else None, "freeze": freeze,
             "log": log,
             "note": "R1-R3 + marge 16 exclues de la perte ; val = blocs Z (z//16 % 10 == 3)."}
     (out / f"{name}.json").write_text(json.dumps(meta, indent=1))
@@ -195,7 +202,9 @@ if __name__ == "__main__":
     parser.add_argument("--context", type=int, default=1, help="coupes voisines de chaque côté")
     parser.add_argument("--aug", choices=("leger", "fort"), default="leger",
                         help="fort : rotation quelconque, gamma, gain, bruit (sans élastique)")
+    parser.add_argument("--init", help="poids auto-supervisés (unet_ssl) pour l'encodeur-décodeur")
+    parser.add_argument("--freeze", type=int, default=0, help="étages de l'encodeur gelés")
     args = parser.parse_args()
     train(args.steps, args.batch, lr=args.lr, arch=args.arch, weights=args.encoder_weights,
           name=args.name, seed=args.seed, target=args.target, context=args.context,
-          aug=args.aug)
+          aug=args.aug, init=args.init, freeze=args.freeze)
