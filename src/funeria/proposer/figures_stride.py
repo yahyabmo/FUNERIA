@@ -9,7 +9,7 @@ import argparse
 import json
 import numpy as np
 from ..interactive.volumes import REGIONS
-from .common import OUT_ROOT, REFERENCE, volumes
+from .common import HOLDOUT, OUT_ROOT, REFERENCE, volumes
 
 
 def load_run(name: str, cfg: str):
@@ -117,3 +117,11 @@ def main(argv=None):
 
 if __name__ == "__main__":
     main()
+
+
+def figure_slice(name, crop, keys) -> int:   # coupe holdout hors coupes clés, la plus centrale
+    taken = {crop.z[0] + k for k in keys}
+    mid = HOLDOUT[name][len(HOLDOUT[name]) // 2]
+    free = [z for z in HOLDOUT[name] if z not in taken] or [z for z in range(*crop.z)
+                                                           if z not in taken]
+    return min(free or [mid], key=lambda z: abs(z - mid))

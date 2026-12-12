@@ -18,25 +18,18 @@ from ..geometry import Crop
 from ..interactive.engine import load_backend
 from ..interactive.volumes import REGIONS, ROOT, load_region, parse_crop
 from . import unet
-from .common import HOLDOUT, OUT_ROOT, REFERENCE, SHAPE, volumes
+from .common import OUT_ROOT, REFERENCE, SHAPE, volumes
 from .contact import cannot_links, contact_links
 from .evaluate import evaluate
+from .hierarchy import merge_keys
 from .instances import unet_instances
 from .run_night import Log
+from .split3d import split_objects
 from .stride import fusion_report, key_slices, segment, slice_labels
 from .stride_monitor import measured_run
 
 PROMPTS = ("point", "box", "box_point", "mask")
 SHOWN = ("found_large_iou50", "gt_large_objects", "pred_objects", "pred_merging_2plus_gt")
-
-
-def figure_slice(name, crop, keys) -> int:
-    """Coupe de la planche : coupe holdout sans prompt (hors coupes clés), la plus centrale."""
-    taken = {crop.z[0] + k for k in keys}
-    mid = HOLDOUT[name][len(HOLDOUT[name]) // 2]
-    free = [z for z in HOLDOUT[name] if z not in taken] or [z for z in range(*crop.z)
-                                                           if z not in taken]
-    return min(free or [mid], key=lambda z: abs(z - mid))
 
 
 def write_run(folder, pred, row, report=None):
@@ -73,11 +66,14 @@ def run_region(args, name, crop, backend, log, progress=None) -> list[str]:
         n, reach = crop.shape[0], args.reach or args.step
         keys = key_slices(n, args.step)
         model = unet.load(args.unet, args.device)
-        reference = None
-        if scored:
+        reference = core3d = None
+        split, pre_merge = getattr(args, "split", None), getattr(args, "pre_merge", None)
+        if scored or split is not None:            # U-Net sur toutes les coupes
             full = unet.predict_region(model, volumes()[0], crop, device=args.device,
                                        batch=args.unet_batch)
-            reference = unet_instances(full, args.fg_threshold, args.core_threshold)
+            if scored:
+                reference = unet_instances(full, args.fg_threshold, args.core_threshold)
+            core3d = full[1] if split is not None else None
             del full
         t0 = time.time()
         prob = unet.predict_region(model, volumes()[0], crop, device=args.device,
@@ -86,6 +82,8 @@ def run_region(args, name, crop, backend, log, progress=None) -> list[str]:
         torch.cuda.empty_cache()
         labels = slice_labels(prob, args.fg_threshold, args.core_threshold, args.min_seed,
                               args.min_area)
+        if pre_merge is not None:                         # fusion avant séparation (hierarchy)
+            labels = merge_keys(labels, prob, pre_merge, relative=True)
         log(name, f"P={args.step} : {len(keys)} coupes clés, instances U-Net par coupe",
             [int(np.unique(lab).size - 1) for lab in labels])
         links = contact_links(labels, prob, args.merge_contact)
@@ -102,6 +100,9 @@ def run_region(args, name, crop, backend, log, progress=None) -> list[str]:
         out = segment(backend, region.frames, region.image.shape, labels, keys, args.prompt,
                       reach, args.merge_iou, args.merge_contain, args.group_size, log, links,
                       progress, cannot, cache)
+        if split is not None:                            # séparation 3D des objets mélangés
+            out["merged"], n_split = split_objects(out["merged"], core3d, split)
+            log(name, f"Séparation 3D : {n_split} objets recoupés")
         if progress is not None:
             progress({"phase": "saving"})
         seconds = round(time.time() - t0, 1)
@@ -129,7 +130,7 @@ def run_region(args, name, crop, backend, log, progress=None) -> list[str]:
             log("Résultats de la région (tous les essais) :\n" + "\n".join(table(name)))
         if name in REGIONS and not args.no_figure:
             from .figures import region_figure
-            from .figures_stride import stride_figure
+            from .figures_stride import figure_slice, stride_figure
             z_other = figure_slice(name, crop, keys)
             log("Figure :", region_figure(name, z_other, extra=(REFERENCE, base, base + "_sans_fusion")))
             log("Figure pipeline :", stride_figure(name, base, z_other=z_other))
@@ -161,6 +162,10 @@ def main(argv=None):
                         help="interdit de réunir deux instances d'une même coupe clé non reliées "
                              "par le contact et écartées d'au moins ce nombre de pixels "
                              "(cannot-link ; absent : désactivé)")
+    parser.add_argument("--pre-merge", type=float, help="fusion hiérarchique relative des "
+                        "instances de chaque coupe clé avant SAM2 (seuil ; absent : aucune)")
+    parser.add_argument("--split", type=float, help="séparation 3D des objets après fusion "
+                        "(seuil du cœur U-Net, cf. split3d ; absent : aucune)")
     parser.add_argument("--save-tracks", action="store_true",
                         help="garde les morceaux SAM2 (tracks.pkl) pour rejouer la fusion (refusion)")
     parser.add_argument("--tag", help="suffixe du dossier de sortie (ex. : nom du U-Net utilisé)")

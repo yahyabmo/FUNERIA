@@ -176,4 +176,18 @@ Ordre : protocole, puis A, B, C, D. Chaque option est mesurée contre la même r
   - Écart 5 : +3 os, même nombre de coupés ; à confirmer, l'écart avec 10 reste dans le bruit
     des réglages. Sans interdiction, deux fois moins d'os coupés mais 12 os trouvés de moins.
 - 12/12 : U-Net plein avec augmentation forte (`unet --aug fort` : rotation quelconque, gamma,
-  gain, bruit par pixel, sans élastique ni cisaillement), en cours sur deepeirb.
+  gain, bruit par pixel, sans élastique ni cisaillement) : 45,6 % de bonnes boîtes contre 47,7 %.
+  Pas de gain, on garde `unet_resnet34_none_plein`.
+- 12/12 : **brique 4 terminée**, synthèse dans `docs/brique4_gestion_labels.md`, figure
+  `resultats/brique4_labels.png`. Plafonds (`diag_contact3d`) : fusion parfaite 62, séparation
+  parfaite des objets mélangés 88 : le levier est la séparation. Intensité au contact : AUC 0,5,
+  inutile. Pipeline final, vérifié de bout en bout (`run_stride --pre-merge 0.6 --cannot-gap 10
+  --merge-iou 0.3 --merge-contain 1.1 --split 0.3`) :
+
+  | Étape (R1 + R2, GT plein) | Os trouvés /134 | Os coupés | Objets mélangés |
+  | --- | --- | --- | --- |
+  | Retenu le 11/12 | 54 | 19 | 27 |
+  | + fusion avant séparation (`hierarchy`, relative 0,6) | 60 | 16 | 26 |
+  | **+ séparation 3D (`split3d`, cœur 0,3)** | **69** | **17** | **18** |
+
+  Plateau de la séparation : 61 à 64 os pour un cœur de 0,2 à 0,5. Pré-fusion 0,4 : 67.
