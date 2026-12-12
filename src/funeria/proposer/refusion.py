@@ -69,6 +69,7 @@ def main(argv=None):
                    "found": raw["found_large_iou50"], "large": raw["gt_large_objects"],
                    "found_solid": full["found_large_iou50"], "large_solid": full["gt_large_objects"],
                    "objects": raw["pred_objects"], "merging_2plus": raw["pred_merging_2plus_gt"],
+                   "split_solid": full["gt_large_split_2plus"],
                    "dice": round(raw["all_slices"]["dice"], 3), "cannot_pairs": len(cannot_by_gap[gap]),
                    **report, "seconds": round(time.time() - t0, 1)}
             rows.append(row)

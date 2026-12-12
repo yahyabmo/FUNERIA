@@ -68,6 +68,11 @@ def evaluate(pred: np.ndarray, gt: np.ndarray, holdout_local: list[int]) -> dict
     for p, g, n in zip(p_ids, g_ids, inter):
         if n >= 0.2 * g_size[g]:
             covered.setdefault(int(p), set()).add(int(g))
+    # Coupure : un gros os GT dont >= 2 instances prédites couvrent chacune >= 20 %.
+    pieces = {}
+    for p, g, n in zip(p_ids, g_ids, inter):
+        if n >= 0.2 * g_size[g]:
+            pieces[int(g)] = pieces.get(int(g), 0) + 1
     rec = lambda ids, t: sum(best_g[int(g)] >= t for g in ids) / max(len(ids), 1)
     return {
         "all_slices": voxel_scores(pred, gt),
@@ -79,5 +84,6 @@ def evaluate(pred: np.ndarray, gt: np.ndarray, holdout_local: list[int]) -> dict
         "found_large_iou50": sum(best_g[int(g)] >= 0.5 for g in large),
         "pred_unmatched_iou10": sum(v < 0.1 for v in best_p.values()),
         "pred_merging_2plus_gt": sum(len(v) >= 2 for v in covered.values()),
+        "gt_large_split_2plus": sum(pieces.get(int(g), 0) >= 2 for g in large),
         "median_best_iou_large": float(np.median([best_g[int(g)] for g in large])) if large else None,
     }

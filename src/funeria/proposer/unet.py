@@ -121,20 +121,22 @@ def load(path, device="cuda") -> nn.Module:
 
 
 def train(steps=8000, batch=12, patch=256, lr=1e-3, device="cuda", seed=0, arch="unet",
-          weights="imagenet", name=None, target="brut", context=1):
+          weights="imagenet", name=None, target="brut", context=1, aug="leger"):
     torch.manual_seed(seed)
     out = OUT_ROOT / "models"
     out.mkdir(parents=True, exist_ok=True)
     _, labels = volumes()
     zs = training_slices(labels)
     val_z = {z for z in zs if (z // 16) % 10 == 3}       # blocs de 16 coupes tenus à part
-    train_s = Sampler([z for z in zs if z not in val_z], patch, seed, target, context)
+    train_s = Sampler([z for z in zs if z not in val_z], patch, seed, target, context, aug)
     val_s = Sampler(sorted(val_z), patch, seed + 1, target, context)
     val = [val_s.batch(batch) for _ in range(8)]
     model = build(arch, weights, context).to(device)
     name = name or ("unet" if arch == "unet" else f"unet_{arch}_{weights or 'none'}")
     if target == "plein" and "_plein" not in name:
         name += "_plein"
+    if aug == "fort" and "_aug" not in name:
+        name += "_aug"
     if seed and not name.endswith(f"_s{seed}"):
         name += f"_s{seed}"
     opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
@@ -171,6 +173,7 @@ def train(steps=8000, batch=12, patch=256, lr=1e-3, device="cuda", seed=0, arch=
     meta = {"train_slices": len(zs) - len(val_z), "val_slices": len(val_z), "best_val_dice_fg": best,
             "steps": steps, "batch": batch, "patch": patch, "lr": lr, "arch": arch, "seed": seed,
             "encoder_weights": None if arch == "unet" else weights, "target": target, "context": context,
+            "aug": aug,
             "log": log,
             "note": "R1-R3 + marge 16 exclues de la perte ; val = blocs Z (z//16 % 10 == 3)."}
     (out / f"{name}.json").write_text(json.dumps(meta, indent=1))
@@ -190,6 +193,9 @@ if __name__ == "__main__":
     parser.add_argument("--target", choices=("brut", "plein"), default="brut",
                         help="GT d'entraînement : brut (os ajourés) ou plein (solid_volume)")
     parser.add_argument("--context", type=int, default=1, help="coupes voisines de chaque côté")
+    parser.add_argument("--aug", choices=("leger", "fort"), default="leger",
+                        help="fort : rotation quelconque, gamma, gain, bruit (sans élastique)")
     args = parser.parse_args()
     train(args.steps, args.batch, lr=args.lr, arch=args.arch, weights=args.encoder_weights,
-          name=args.name, seed=args.seed, target=args.target, context=args.context)
+          name=args.name, seed=args.seed, target=args.target, context=args.context,
+          aug=args.aug)

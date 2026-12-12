@@ -22,6 +22,7 @@ from . import unet
 from .common import OUT_ROOT, volumes
 from .contact import contact_links
 from .diag_fusion import majority
+from .hierarchy import merge_keys
 from .stride import key_slices, slice_labels
 
 MIN_AREA = 200
@@ -134,9 +135,14 @@ def main(argv=None):
     parser.add_argument("--step", type=int, default=8)
     parser.add_argument("--contacts", nargs="+", type=float, default=[2.0],
                         help="seuil de contact pour regrouper les instances (> 1 : aucun regroupement)")
+    parser.add_argument("--hier", nargs="+", type=float, default=[],
+                        help="seuils de fusion hiérarchique (hierarchy.py), essayés en plus")
+    parser.add_argument("--hier-rel", nargs="+", type=float, default=[],
+                        help="seuils de fusion hiérarchique relative (creux / cœur des morceaux)")
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--parts", action="store_true",
                         help="juge chaque partie connexe d'un os séparément (un prompt par partie)")
+    parser.add_argument("--out", default="diag_prompts")
     args = parser.parse_args(argv)
     solid = load_solid()
     rows = []
@@ -150,12 +156,16 @@ def main(argv=None):
                                        zs=[crop.z[0] + k for k in keys])
             gts = [np.asarray(solid[crop.z[0] + k, slice(*crop.y), slice(*crop.x)]) for k in keys]
             probs[region] = (prob, gts)
-        for fg, core, ct in itertools.product(args.fg, args.core, args.contacts):
+        fusions = [("contact", c) for c in args.contacts] + [("hier", h) for h in args.hier] + [
+            ("hier_rel", h) for h in args.hier_rel]
+        for fg, core, (mode, ct) in itertools.product(args.fg, args.core, fusions):
             total = {}
             n_inst = 0
             for region, (prob, gts) in probs.items():
                 labels = slice_labels(prob, fg, core)
-                if ct <= 1:
+                if mode.startswith("hier"):
+                    labels = merge_keys(labels, prob, ct, relative=mode == "hier_rel")
+                elif ct <= 1:
                     labels = group_contacts(labels, prob, ct)
                 for inst, gt in zip(labels, gts):
                     if args.parts:
@@ -163,12 +173,12 @@ def main(argv=None):
                     n_inst += int(np.unique(inst).size - 1)
                     for k, v in slice_audit(inst, gt).items():
                         total[k] = total.get(k, 0) + int(v)
-            row = {"modele": name, "fg": fg, "coeur": core, "contact": ct, "instances": n_inst, **total,
+            row = {"modele": name, "fg": fg, "coeur": core, "fusion": mode, "contact": ct, "instances": n_inst, **total,
                    "part_bien_boite": total["bien_boite"] / max(total["os"], 1)}
             rows.append(row)
             print(json.dumps(row), flush=True)
         del model
-    path = OUT_ROOT / "diag_prompts.json"
+    path = OUT_ROOT / (args.out + ".json")
     path.write_text(json.dumps(rows, indent=1))
     print("Écrit :", path)
 

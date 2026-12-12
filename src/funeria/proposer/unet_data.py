@@ -7,8 +7,8 @@ from .common import SHAPE, core_map, train_mask_2d, volumes
 
 class Sampler:
     """Volume normalisé en uint8 en RAM ; patchs 2.5D tirés hors zones de test."""
-    def __init__(self, zs, patch, seed=0, target="brut", context=1):
-        self.context = context
+    def __init__(self, zs, patch, seed=0, target="brut", context=1, aug="leger"):
+        self.context, self.aug = context, aug
         image, labels = volumes()
         if target == "plein":                       # os trabéculaires bouchés (solid_volume)
             from .solid_volume import load as load_solid
@@ -41,9 +41,26 @@ class Sampler:
         if flip:
             arrays = [a[..., ::-1] for a in arrays]
         img, tgt, valid = (np.ascontiguousarray(a) for a in arrays)
+        if self.aug == "fort":
+            return strong(img, tgt, valid, self.rng)
         img = img * self.rng.uniform(0.85, 1.15) + self.rng.normal(0, 0.03)
         return img, tgt, valid
 
     def batch(self, n):
         items = [self.sample() for _ in range(n)]
         return [torch.from_numpy(np.stack(v)) for v in zip(*items)]
+
+
+def strong(img, tgt, valid, rng):
+    """Augmentation forte (consigne de l'encadrant, 11/12) : rotation quelconque, contraste
+    (gamma), gain, décalage et bruit par pixel ; ni déformation élastique ni cisaillement."""
+    from scipy.ndimage import rotate
+    angle = float(rng.uniform(-45, 45))
+    turn = lambda a, order: rotate(a, angle, axes=(-1, -2), reshape=False, order=order, mode="constant")
+    img = turn(img, 1)
+    tgt = turn(tgt, 0)
+    valid = turn(valid, 0)                       # coins vides hors de la perte
+    img = np.clip(img, 0, 1) ** float(np.exp(rng.uniform(-0.4, 0.4)))
+    img = img * rng.uniform(0.75, 1.25) + rng.normal(0, 0.05)
+    img = img + rng.normal(0, rng.uniform(0, 0.06), img.shape)
+    return img.astype(np.float32), np.ascontiguousarray(tgt), np.ascontiguousarray(valid)

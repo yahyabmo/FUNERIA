@@ -146,3 +146,34 @@ Ordre : protocole, puis A, B, C, D. Chaque option est mesurée contre la même r
   5 coupes 50 %, ResNet34 24 000 pas 49 %. Plateau : capacité, contexte et durée n'y changent
   rien. Échecs restants à parts à peu près égales : os coupés, os mélangés, os invisibles.
   Le U-Net retenu reste `unet_resnet34_none_plein`.
+- 11/12 soir : réunion avec Nicolas, compte rendu dans
+  `docs/point_encadrant_20261211/compte_rendu_reunion.md` (cadre en 4 briques, il préfère les
+  os trop fusionnés aux os trop coupés, livrable unique avec `pixi.toml`).
+- 12/12 : fusion hiérarchique des instances sur les coupes clés (`hierarchy.py`, lien moyen sur
+  le graphe de contact, critère absolu ou relatif au cœur des morceaux), mesurée par
+  `diag_prompts --hier/--hier-rel` (539 os R1 + R2, U-Net plein) :
+
+  | Fusion sur les coupes clés | Bonnes boîtes | Coupés | Mélangés | Ratés |
+  | --- | --- | --- | --- | --- |
+  | Aucune (retenu, cœur 0,3) | 47,7 % | 87 | 48 | 147 |
+  | Hiérarchique absolue 0,15 | 46,0 % | 57 | 91 | 143 |
+  | Hiérarchique relative 0,6 | 48,2 % | 57 | 81 | 141 |
+  | Hiérarchique relative 0,4 | 44,0 % | 42 | 129 | 131 |
+
+  - Chaque os recollé en crée un mélangé : le cœur du U-Net ne distingue pas un contact entre
+    deux os d'une coupure dans un même os. Le watershed met toujours ses frontières dans les
+    creux du cœur. Pas de gain : la fusion sur ce signal est épuisée.
+- 12/12 : `evaluate` compte aussi les os coupés (`gt_large_split_2plus` : gros os GT couvert à
+  20 % ou plus par 2 objets ou plus). Fusion rejouée sur le run retenu
+  (`refusion --run unet_p8_box_cl20_r34_plein --out refusion_coupes`, 36 réglages, GT plein) :
+
+  | Fusion (écart interdit / IoU / inclusion) | Os trouvés /134 | Os coupés | Objets mélangés |
+  | --- | --- | --- | --- |
+  | 10 / 0,3 / non (retenu le 11/12) | 54 | 19 | 27 |
+  | 5 / 0,3 / non | 57 | 19 | 27 |
+  | sans interdiction / 0,5 / non | 45 | 10 | 21 |
+
+  - Écart 5 : +3 os, même nombre de coupés ; à confirmer, l'écart avec 10 reste dans le bruit
+    des réglages. Sans interdiction, deux fois moins d'os coupés mais 12 os trouvés de moins.
+- 12/12 : U-Net plein avec augmentation forte (`unet --aug fort` : rotation quelconque, gamma,
+  gain, bruit par pixel, sans élastique ni cisaillement), en cours sur deepeirb.
