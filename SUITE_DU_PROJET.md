@@ -191,3 +191,20 @@ Ordre : protocole, puis A, B, C, D. Chaque option est mesurée contre la même r
   | **+ séparation 3D (`split3d`, cœur 0,3)** | **69** | **17** | **18** |
 
   Plateau de la séparation : 61 à 64 os pour un cœur de 0,2 à 0,5. Pré-fusion 0,4 : 67.
+- 13/12 : **brique 2 terminée**, synthèse dans `docs/brique2_generateur_prompts.md`, figure
+  `resultats/brique2_prompts.png`. Chaque générateur de prompts passe dans le pipeline final de
+  la brique 4 (R1 + R2, GT plein, deux graines quand c'est possible) :
+
+  | Générateur (GT plein) | Graine 0 | Graine 1 | Moyenne | Bonnes boîtes |
+  | --- | --- | --- | --- | --- |
+  | ResNet34 de zéro (retenu jusqu'ici) | 69 | 61 | 65 | 48 % |
+  | ResNet34 ImageNet | 71 | 75 | 73 | 50 % |
+  | ResNet34 ImageNet, 2 étages gelés (`--freeze 2`) | 70 | | | 48 % |
+  | ResNet34 auto-supervisé (`unet_ssl`) | 67 | | | 46 % |
+  | Petit U-Net auto-supervisé | 57 | 58 | 57,5 | |
+  | **Petit U-Net de zéro (`unet --arch unet --target plein`)** | **75** | **72** | **73,5** | **53 %** |
+
+  Retenu : `unet_plein`. L'auto-supervisé sur la seule urne SP141 nuit (à refaire seulement
+  avec d'autres urnes). Séparation 3D revérifiée avec ce modèle : 0,3 reste le meilleur (75,
+  sans séparation 65). Pipeline : `run_stride --core-threshold 0.3 --pre-merge 0.6
+  --cannot-gap 10 --merge-iou 0.3 --merge-contain 1.1 --split 0.3 --unet .../unet_plein.pt`.

@@ -45,7 +45,7 @@ def load_init(model, path) -> int:
     state = torch.load(path, map_location="cpu")
     own = model.state_dict()
     kept = {k: v for k, v in state.items() if k in own and own[k].shape == v.shape
-            and "segmentation_head" not in k}
+            and "segmentation_head" not in k and not k.startswith("head.")}
     model.load_state_dict(kept, strict=False)
     return len(kept)
 
@@ -83,9 +83,9 @@ class ImageSampler:
 
 
 def pretrain(steps=12000, batch=12, patch=256, lr=1e-3, device="cuda", arch="resnet34", seed=0):
-    from .unet import PretrainedUNet
+    from .unet import PretrainedUNet, UNet
     torch.manual_seed(seed)
-    model = PretrainedUNet(arch, None, cout=3).to(device)
+    model = (UNet(3, 3) if arch == "unet" else PretrainedUNet(arch, None, cout=3)).to(device)
     model.context = 1
     sampler = ImageSampler(patch, seed)
     opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
