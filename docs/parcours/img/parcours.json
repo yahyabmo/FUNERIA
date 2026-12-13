@@ -1,0 +1,194 @@
+{
+ "v0": {
+  "R1": {
+   "trouves": 9,
+   "os": 69,
+   "trouves_brut": 8,
+   "os_brut": 67,
+   "coupes": 3,
+   "melanges": 5,
+   "objets": 203,
+   "vox_melange": 1482661,
+   "vox": 2745013
+  },
+  "R2": {
+   "trouves": 14,
+   "os": 65,
+   "trouves_brut": 12,
+   "os_brut": 63,
+   "coupes": 5,
+   "melanges": 5,
+   "objets": 87,
+   "vox_melange": 621584,
+   "vox": 1177227
+  }
+ },
+ "v1": {
+  "R1": {
+   "trouves": 13,
+   "os": 69,
+   "trouves_brut": 10,
+   "os_brut": 67,
+   "coupes": 6,
+   "melanges": 4,
+   "objets": 243,
+   "vox_melange": 208984,
+   "vox": 2745013
+  },
+  "R2": {
+   "trouves": 17,
+   "os": 65,
+   "trouves_brut": 15,
+   "os_brut": 63,
+   "coupes": 11,
+   "melanges": 6,
+   "objets": 107,
+   "vox_melange": 280371,
+   "vox": 1177227
+  }
+ },
+ "v2": {
+  "R1": {
+   "trouves": 16,
+   "os": 69,
+   "trouves_brut": 12,
+   "os_brut": 67,
+   "coupes": 3,
+   "melanges": 7,
+   "objets": 181,
+   "vox_melange": 290903,
+   "vox": 2729961
+  },
+  "R2": {
+   "trouves": 19,
+   "os": 65,
+   "trouves_brut": 15,
+   "os_brut": 63,
+   "coupes": 7,
+   "melanges": 6,
+   "objets": 98,
+   "vox_melange": 183669,
+   "vox": 1088333
+  }
+ },
+ "v3": {
+  "R1": {
+   "trouves": 28,
+   "os": 69,
+   "trouves_brut": 9,
+   "os_brut": 67,
+   "coupes": 11,
+   "melanges": 16,
+   "objets": 80,
+   "vox_melange": 6744077,
+   "vox": 8288838
+  },
+  "R2": {
+   "trouves": 19,
+   "os": 65,
+   "trouves_brut": 7,
+   "os_brut": 63,
+   "coupes": 9,
+   "melanges": 12,
+   "objets": 97,
+   "vox_melange": 827767,
+   "vox": 1841425
+  }
+ },
+ "v4": {
+  "R1": {
+   "trouves": 33,
+   "os": 69,
+   "trouves_brut": 11,
+   "os_brut": 67,
+   "coupes": 11,
+   "melanges": 18,
+   "objets": 106,
+   "vox_melange": 6379683,
+   "vox": 8288838
+  },
+  "R2": {
+   "trouves": 21,
+   "os": 65,
+   "trouves_brut": 11,
+   "os_brut": 63,
+   "coupes": 8,
+   "melanges": 9,
+   "objets": 118,
+   "vox_melange": 681670,
+   "vox": 1841425
+  }
+ },
+ "v5": {
+  "R1": {
+   "trouves": 39,
+   "os": 69,
+   "trouves_brut": 13,
+   "os_brut": 67,
+   "coupes": 11,
+   "melanges": 17,
+   "objets": 111,
+   "vox_melange": 6105508,
+   "vox": 8418436
+  },
+  "R2": {
+   "trouves": 21,
+   "os": 65,
+   "trouves_brut": 11,
+   "os_brut": 63,
+   "coupes": 5,
+   "melanges": 9,
+   "objets": 121,
+   "vox_melange": 747149,
+   "vox": 1850687
+  }
+ },
+ "v6": {
+  "R1": {
+   "trouves": 43,
+   "os": 69,
+   "trouves_brut": 17,
+   "os_brut": 67,
+   "coupes": 11,
+   "melanges": 12,
+   "objets": 135,
+   "vox_melange": 5201101,
+   "vox": 8418436
+  },
+  "R2": {
+   "trouves": 26,
+   "os": 65,
+   "trouves_brut": 13,
+   "os_brut": 63,
+   "coupes": 6,
+   "melanges": 6,
+   "objets": 138,
+   "vox_melange": 313209,
+   "vox": 1850687
+  }
+ },
+ "v7": {
+  "R1": {
+   "trouves": 43,
+   "os": 69,
+   "trouves_brut": 14,
+   "os_brut": 67,
+   "coupes": 9,
+   "melanges": 12,
+   "objets": 117,
+   "vox_melange": 5609180,
+   "vox": 8383090
+  },
+  "R2": {
+   "trouves": 32,
+   "os": 65,
+   "trouves_brut": 19,
+   "os_brut": 63,
+   "coupes": 6,
+   "melanges": 5,
+   "objets": 163,
+   "vox_melange": 292463,
+   "vox": 2001299
+  }
+ }
+}
