@@ -267,8 +267,9 @@ l'archéologue n'ait pas à les détourer à la main.
 \end{tikzpicture}
 \end{minipage}\hfill
 \begin{minipage}[c]{0.58\linewidth}
-Le volume fait 640 coupes de 640 × 640 pixels. Trois cubes de 128 coupes ont été entièrement
-annotés à la main : \textbf{R1}, \textbf{R2} et \textbf{R3}. On s'en sert pour noter le pipeline.
+Le volume fait 640 coupes de 640 × 640 pixels, et \textbf{toute l'urne est annotée}. On y a
+découpé trois cubes de 128 coupes sur 320 × 320 pixels : \textbf{R1}, \textbf{R2} et \textbf{R3}
+(chacun environ 5~\% de l'urne). Le U-Net n'apprend jamais dessus : ce sont nos zones de test.
 \begin{itemize}
   \item \textbf{R1 et R2} servent à choisir les réglages (134 gros os à eux deux).
   \item \textbf{R3} est \textbf{mise sous clé} : elle servira une seule fois, à la fin, pour le chiffre honnête.
