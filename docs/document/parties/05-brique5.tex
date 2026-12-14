@@ -6,7 +6,7 @@ Le critère « os retrouvé » accepte un os coloré pour moitié d'un objet et 
 
 \subsection{Le diagnostic}
 
-Sur R1 et R2, le pipeline issu de la brique 4 retrouve 75 os, mais seulement \textbf{41 sont propres} ; 54 os changent d'objet au moins une fois, pour 124 changements au total. La forme des os, elle, est aussi régulière d'une coupe à l'autre que dans la vérité terrain (Dice entre coupes voisines de 0,88 contre 0,87). Les changements tombent surtout sur les coupes clés : chaque coupe clé relance SAM2, et les copies d'un même os ne sont pas toujours recollées.
+Le point de départ de cette brique est le pipeline obtenu à la fin des briques 1, 2 et 4 : la séparation 3D de la brique 4 (69 os), avec le petit U-Net retenu à la brique 2. Sur R1 et R2, il retrouve 75 os, mais seulement \textbf{41 sont propres} ; 54 os changent d'objet au moins une fois, pour 124 changements au total. La forme des os, elle, est aussi régulière d'une coupe à l'autre que dans la vérité terrain (Dice entre coupes voisines de 0,88 contre 0,87). Les changements tombent surtout sur les coupes clés : chaque coupe clé relance SAM2, et les copies d'un même os ne sont pas toujours recollées.
 
 Les plafonds mesurés avec la vérité terrain sont de 55 os propres avec une identité parfaite, 57 avec une séparation parfaite, et \textbf{81 avec les deux}. Les deux défauts doivent donc être traités ensemble.
 
@@ -26,7 +26,7 @@ Les plafonds mesurés avec la vérité terrain sont de 55 os propres avec une id
 \toprule
 Variante (R1 et R2, 134 gros os) & Os propres & Os retrouvés & Changements & VOI merge\\
 \midrule
-Pipeline de la brique 4 & 41 & 75 & 124 & 1,09\\
+Avant la brique 5 (briques 1, 2 et 4) & 41 & 75 & 124 & 1,09\\
 Suivi continu par SAM2 & 46 & 72 & 94 & 1,21\\
 + séparation le long des frontières & 43 & 80 & 127 & 1,06\\
 \textbf{+ frontières et raccord en Z} & \textbf{46} & \textbf{80} & \textbf{102} & \textbf{1,06}\\
@@ -36,5 +36,5 @@ Suivi continu par SAM2 & 46 & 72 & 94 & 1,21\\
 \end{table}
 
 \begin{retenir}
-La séparation le long des frontières apprises, suivie du raccord en Z. C'est la seule variante qui améliore à la fois les os propres et les os retrouvés. Le suivi continu atteint le même nombre d'os propres, mais au prix d'os retrouvés et de mélanges ; il n'est pas retenu.
+La séparation le long des frontières apprises, suivie du raccord en Z. La séparation seule améliore déjà les os propres et les os retrouvés (43 et 80). Le raccord ajoute 3 os propres et retire 25 changements d'identité, sans perdre d'os retrouvé. Le suivi continu atteint le même nombre d'os propres, mais retrouve moins d'os (72) et mélange davantage (VOI merge 1,21) ; il n'est pas retenu.
 \end{retenir}
