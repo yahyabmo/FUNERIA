@@ -14,6 +14,12 @@
 \usepackage{hyperref}
 \usepackage{caption,float}
 \usepackage{titlesec}
+\usepackage[titles]{tocloft}
+\setlength{\cftbeforesecskip}{0.95em}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18,/pgf/number format/use comma,/pgf/number format/1000 sep={}}
 \usepackage[most]{tcolorbox}
 
 \definecolor{mainblue}{RGB}{0,84,140}
@@ -45,7 +51,40 @@
 \newtcolorbox{prevu}{colback=softgray,colframe=trait,boxrule=0.5pt,arc=1.2mm,left=2.5mm,right=2.5mm,top=1.5mm,bottom=1.5mm,
   fontupper=\small\color{midgray},title={\small\bfseries Contenu prévu},coltitle=midgray,colbacktitle=softgray,
   attach title to upper={\par\vspace{0.2em}}}
-\graphicspath{{images/}}
+\graphicspath{{images/}{../parcours/img/}{../avancement/img/}}
+% Couleurs des figures, alignées sur la palette du document
+\colorlet{fBlue}{mainblue}
+\colorlet{fInk}{darkgray}
+\colorlet{fMuted}{midgray}
+\colorlet{fLight}{softblue}
+\definecolor{fGood}{HTML}{2E7D32}
+\definecolor{fAlert}{HTML}{C0392B}
+\definecolor{fAmber}{HTML}{D4892A}
+\newtcolorbox{retenir}{enhanced,colback=softblue,colframe=mainblue,boxrule=0pt,leftrule=2.5pt,arc=1pt,
+  left=7pt,right=7pt,top=4pt,bottom=4pt,before upper={\textbf{\color{mainblue}Retenu.}\ }}
+\newtcolorbox{nonretenu}{enhanced,colback=fAlert!5,colframe=fAlert,boxrule=0pt,leftrule=2.5pt,arc=1pt,
+  left=7pt,right=7pt,top=4pt,bottom=4pt,before upper={\textbf{\color{fAlert}Non retenu.}\ }}
+\newtcolorbox{limite}{enhanced,colback=fAmber!8,colframe=fAmber,boxrule=0pt,leftrule=2.5pt,arc=1pt,
+  left=7pt,right=7pt,top=4pt,bottom=4pt,before upper={\textbf{\color{fAmber!80!black}Limite.}\ }}
+\newcommand{\code}[1]{\texttt{\small #1}}
+\newcommand{\legende}{{\footnotesize\color{midgray} Une couleur par objet. Un os retrouvé (IoU 3D $\geq$ 0,5) garde la couleur
+  qu'il a dans la vérité terrain ; un objet qui couvre plusieurs os n'a qu'une couleur.}}
+% Bande du pipeline ; #1, #2, #3 : blocs mis en avant (0 : aucun)
+\newcommand{\pipelinetrois}[3]{%
+  \begin{center}\resizebox{\linewidth}{!}{\begin{tikzpicture}[
+      blk/.style={rounded corners=2pt,minimum height=10mm,text width=14.5mm,align=center,
+                  font=\scriptsize\bfseries,inner sep=2pt},
+      arr/.style={-{Latex[length=1.8mm]},midgray!70,thick}]
+    \foreach \i/\t in {1/Scanner,2/U-Net,3/Instances 2D,4/Pré-fusion,5/SAM2,6/Fusion,
+                       7/Séparation 3D,8/Os en 3D}{
+      \def\fillc{softblue}\def\drawc{mainblue!45}\def\txtc{darkgray}
+      \ifnum\i=#1 \def\fillc{mainblue}\def\drawc{mainblue}\def\txtc{white}\fi
+      \ifnum\i=#2 \def\fillc{mainblue}\def\drawc{mainblue}\def\txtc{white}\fi
+      \ifnum\i=#3 \def\fillc{mainblue}\def\drawc{mainblue}\def\txtc{white}\fi
+      \node[blk,fill=\fillc,draw=\drawc,text=\txtc] (b\i) at (\i*1.86,0) {\t};}
+    \foreach \i [evaluate=\i as \j using int(\i+1)] in {1,...,7}{\draw[arr] (b\i) -- (b\j);}
+  \end{tikzpicture}}\end{center}}
+\newcommand{\pipeline}[1]{\pipelinetrois{#1}{0}{0}}
 
 \begin{document}
 \renewcommand{\contentsname}{Table des matières}
@@ -107,7 +146,11 @@
 \input{parties/02-contexte}
 \input{parties/03-protocole}
 \input{parties/04-pipeline}
-\input{parties/05-briques}
+\input{parties/05-brique1}
+\input{parties/05-brique2}
+\input{parties/05-brique3}
+\input{parties/05-brique4}
+\input{parties/05-brique5}
 \input{parties/06-resultats}
 \input{parties/07-conclusion}
 

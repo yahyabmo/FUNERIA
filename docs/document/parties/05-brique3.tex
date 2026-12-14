@@ -1,0 +1,44 @@
+\section{Brique 3 : adapter SAM2 par LoRA}
+
+SAM2 a été entraîné sur des images et des vidéos naturelles, pas sur des scans d'os. Il était naturel de se demander si l'adapter à nos données améliorerait ses masques. Nous avons utilisé LoRA, qui ajoute à certaines couches linéaires deux petites matrices de rang 8, apprises, tandis que les 80 millions de poids de SAM2.1 b+ restent figés. La mémoire, qui sert à la propagation d'une coupe à l'autre, n'est pas modifiée. Trois emplacements ont été comparés : le décodeur de masque, l'encodeur d'image, et les deux.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[blk/.style={rounded corners=3pt,minimum height=12mm,align=center,font=\small\bfseries,
+     text width=29mm},arr/.style={-{Latex[length=2mm]},thick,midgray}]
+  \node[blk,fill=midgray!10] (img) at (0,0) {Coupe du scanner};
+  \node[blk,fill=fAmber!25,draw=fAmber] (enc) at (3.9,0) {Encodeur d'image\\{\scriptsize\color{fAmber!85!black} LoRA : 338 000 param.}};
+  \node[blk,fill=midgray!10] (mem) at (7.8,0) {Mémoire\\{\scriptsize\color{midgray} inchangée}};
+  \node[blk,fill=fAmber!25,draw=fAmber] (dec) at (11.7,0) {Décodeur de masque\\{\scriptsize\color{fAmber!85!black} LoRA : 47 000 param.}};
+  \node[blk,fill=midgray!10,text width=18mm] (box) at (11.7,1.9) {Boîte};
+  \node[blk,fill=softblue,draw=mainblue!50,text width=18mm] (out) at (11.7,-1.9) {Masque};
+  \draw[arr] (img) -- (enc); \draw[arr] (enc) -- (mem); \draw[arr] (mem) -- (dec);
+  \draw[arr] (box) -- (dec); \draw[arr] (dec) -- (out);
+\end{tikzpicture}
+\caption{Les deux emplacements où LoRA a été placé dans SAM2.}
+\end{figure}
+
+L'apprentissage utilise 2400 coupes de 320 $\times$ 320 prises hors des régions d'essai, et environ 40\,000 boîtes : d'une part les instances du U-Net retenu, avec la même pré-fusion que dans le pipeline, d'autre part des boîtes de la vérité terrain décalées et partiellement rognées. La cible est l'os entier. La perte combine BCE et Dice, sur 3000 pas. Les couches adaptées sont ensuite placées dans le SAM2 vidéo du pipeline.
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.25}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Mesure (cible : vérité terrain pleine) & SAM2 d'origine & Décodeur & Encodeur & Les deux\\
+\midrule
+IoU coupe par coupe (validation) & 0,682 & 0,712 & 0,729 & 0,736\\
+Pipeline complet, os retrouvés & \textbf{75} & 70 & 59 & 72\\
+Meilleur de 9 réglages de fusion & \textbf{77} & 74 & & 73\\
+Plafond avec boîtes parfaites & \textbf{112} & 108 & & 110\\
+\bottomrule
+\end{tabular}
+\caption{LoRA améliore les masques coupe par coupe, pas le résultat en 3D.}
+\end{table}
+
+Avec la vérité terrain brute comme cible, l'IoU coupe par coupe progresse aussi (de 0,50 à 0,67), mais le pipeline complet ne retrouve que 39 à 44 os.
+
+\begin{nonretenu}
+LoRA améliore nettement les masques coupe par coupe, mais ce gain ne passe pas la propagation : le SAM2 adapté ne fait pas mieux en 3D, ni avec nos boîtes ni avec des boîtes parfaites. Le pipeline garde donc le SAM2 d'origine. Une adaptation apprise à travers la propagation, sur des séquences de coupes et mémoire comprise, serait la suite logique ; elle est coûteuse pour une marge limitée, puisque SAM2 atteint déjà 112 os sur 134 quand les boîtes sont bonnes.
+\end{nonretenu}

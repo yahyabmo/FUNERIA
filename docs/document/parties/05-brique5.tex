@@ -1,0 +1,40 @@
+\section{Brique 5 : des os cohérents en 3D}
+
+\subsection{Le critère}
+
+Le critère « os retrouvé » accepte un os coloré pour moitié d'un objet et pour moitié d'un autre. En faisant défiler les coupes, un tel os change de couleur : ce n'est pas un objet 3D utilisable. C'est pourquoi le critère d'\textbf{os propre en 3D}, défini à la section~3, a été ajouté, avec le nombre de changements d'identité et la variation d'information.
+
+\subsection{Le diagnostic}
+
+Sur R1 et R2, le pipeline issu de la brique 4 retrouve 75 os, mais seulement \textbf{41 sont propres} ; 54 os changent d'objet au moins une fois, pour 124 changements au total. La forme des os, elle, est aussi régulière d'une coupe à l'autre que dans la vérité terrain (Dice entre coupes voisines de 0,88 contre 0,87). Les changements tombent surtout sur les coupes clés : chaque coupe clé relance SAM2, et les copies d'un même os ne sont pas toujours recollées.
+
+Les plafonds mesurés avec la vérité terrain sont de 55 os propres avec une identité parfaite, 57 avec une séparation parfaite, et \textbf{81 avec les deux}. Les deux défauts doivent donc être traités ensemble.
+
+\subsection{Les pistes essayées}
+
+\begin{itemize}
+  \item \textbf{Suivi continu par SAM2.} Une seule session SAM2 monte en Z. À chaque coupe clé, les instances du U-Net sont associées aux os déjà suivis par un appariement optimal sur l'IoU ; elles corrigent un os qui a dérivé, ou démarrent un nouvel os. L'identité est mieux gardée, mais les os suivis longtemps débordent sur leurs voisins, et le nombre d'os retrouvés baisse.
+  \item \textbf{Frontière entre os.} Un second petit U-Net apprend une troisième sortie : les voxels où deux os de la vérité terrain pleine se touchent, dans la coupe et entre coupes voisines. Dans les objets mélangés, cette frontière repère les vrais contacts mieux que la carte de cœur (AUC de 0,89 et 0,82 sur R1 et R2, contre 0,83 et 0,71). Les objets sont recoupés le long de ces frontières : 5 os retrouvés de plus et moins de mélanges, avec le même résultat sur deux graines.
+  \item \textbf{Raccord en Z.} Deux objets dont l'un prend le relais de l'autre d'une coupe à la suivante (recouvrement mutuel d'au moins 0,3) sont réunis, sauf s'ils sont vus séparés sur une même coupe. Le raccord retire 20~\% des changements d'identité sans perte d'os.
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.25}
+\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}X c c c c}
+\toprule
+Variante (R1 et R2, 134 gros os) & Os propres & Os retrouvés & Changements & VOI merge\\
+\midrule
+Pipeline de la brique 4 & 41 & 75 & 124 & 1,09\\
+Suivi continu par SAM2 & 46 & 72 & 94 & 1,21\\
++ séparation le long des frontières & 43 & 80 & 127 & 1,06\\
+\textbf{+ frontières et raccord en Z} & \textbf{46} & \textbf{80} & \textbf{102} & \textbf{1,06}\\
+\bottomrule
+\end{tabularx}
+\caption{Les variantes de la brique 5.}
+\end{table}
+
+\begin{retenir}
+La séparation le long des frontières apprises, suivie du raccord en Z. C'est la seule variante qui améliore à la fois les os propres et les os retrouvés. Le suivi continu atteint le même nombre d'os propres, mais au prix d'os retrouvés et de mélanges ; il n'est pas retenu.
+\end{retenir}

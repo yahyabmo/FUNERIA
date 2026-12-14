@@ -1,10 +1,9 @@
 \section{Introduction}
 
-\begin{prevu}
-\begin{itemize}
-  \item Le besoin des archéo-anthropologues : identifier et compter les os d'une crémation sans vider l'urne.
-  \item La question centrale du projet, formulée en une phrase en gras.
-  \item Ce qui était attendu de l'équipe, et le rôle de l'encadrant.
-  \item Le plan du document.
-\end{itemize}
-\end{prevu}
+L'urne funéraire SP141 contient des restes osseux pris dans du sédiment. Pour l'étudier sans la vider, elle a été numérisée par micro-tomographie à rayons X. Le volume obtenu montre chaque fragment d'os, mais pas encore sous une forme exploitable : pour compter les os, les mesurer ou les identifier, il faut savoir quels voxels appartiennent à quel os. Cet étiquetage, fait à la main coupe par coupe, demande un temps considérable, et c'est ce travail que le projet cherche à automatiser.
+
+Le résultat attendu n'est pas seulement une image où l'os se distingue du sédiment. Chaque os doit recevoir sa propre étiquette et la garder sur toute sa hauteur. En faisant défiler les coupes, comme les images d'une vidéo, un même os doit garder la même couleur ; empilées, ses sections doivent former un objet 3D cohérent, qui ne se confond pas avec ses voisins. La question qui a guidé le projet est donc la suivante. \textbf{Comment obtenir automatiquement, à partir du scan d'une urne, un os par objet et un objet par os, cohérent d'une coupe à l'autre ?}
+
+Le projet a été mené par Florian Arnoud, Yahya Bel Hajjam et Noé Offredo, sous l'encadrement de Nicolas Vanderesse. L'équipe a d'abord construit un premier pipeline, qui associe un U-Net et le modèle de segmentation SAM2. Ce document part de cette version et décrit la façon dont elle a été améliorée, mesure après mesure, jusqu'au pipeline final.
+
+Le travail a été découpé en cinq briques, chacune portant sur une partie du pipeline : les données d'apprentissage, le modèle qui génère les invites données à SAM2, l'adaptation de SAM2, la gestion des étiquettes, et la cohérence des os en trois dimensions. Le document présente d'abord les données et le protocole d'évaluation, puis le pipeline retenu. Il détaille ensuite chaque brique, avec ce qui a été retenu et ce qui ne l'a pas été, puis rassemble les résultats et conclut sur les limites et la suite.

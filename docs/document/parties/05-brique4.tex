@@ -1,0 +1,52 @@
+\section{Brique 4 : la gestion des étiquettes}
+
+Un même os est vu depuis plusieurs coupes clés, et SAM2 en rend plusieurs copies. Il faut les regrouper sans coller entre eux des os distincts. Trois blocs du pipeline sont concernés (en bleu) : la fusion a été revue, la pré-fusion et la séparation 3D ont été ajoutées.
+
+\pipelinetrois{4}{6}{7}
+
+\subsection{Fusion avec interdictions}
+
+La fusion de départ réunissait deux objets dès qu'ils se recouvraient assez, de proche en proche. Des chaînes d'os différents finissaient ainsi en un seul objet, qui représentait 54~\% du volume prédit. Nous avons ajouté des \textbf{interdictions} : deux instances que le U-Net sépare sur une même coupe clé, sans contact et écartées d'au moins un certain nombre de pixels, ne peuvent plus être réunies, même indirectement. Les unions sont traitées de la plus sûre à la moins sûre, et toute union qui violerait une interdiction est refusée.
+
+Sur 45 réglages essayés, presque tous donnent le même gain : de 23 à 30 os retrouvés, et la part du volume prise dans des mélanges tombe de 54~\% à 12~\%. Une fois le U-Net appris sur la vérité terrain pleine, les seuils ont été revus (écart 10 px, IoU 0,3, sans critère d'inclusion) ; le pipeline passe de 47 à 54 os, et huit réglages voisins donnent 51 à 55.
+
+\subsection{Où chercher : deux plafonds}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[xbar,bar width=4.5mm,width=10cm,height=3.4cm,xmin=0,xmax=100,
+    symbolic y coords={s,f,a},ytick=data,
+    yticklabels={{séparation parfaite des objets mélangés},{fusion parfaite des morceaux d'un même os},{pipeline à ce stade}},
+    yticklabel style={font=\small},nodes near coords,nodes near coords style={font=\bfseries\small},
+    axis lines*=left,xmajorgrids,grid style={midgray!15},xticklabel style={font=\scriptsize},
+    enlarge y limits=0.3]
+  \addplot[fill=mainblue!75,draw=none] coordinates {(88,s) (62,f) (54,a)};
+\end{axis}
+\end{tikzpicture}
+\caption{Os retrouvés si l'une des deux opérations était parfaite.}
+\end{figure}
+
+Une fusion parfaite ne rapporterait que 8 os ; séparer parfaitement les objets mélangés en rapporterait 34. SAM2 rend souvent un bon masque qui englobe deux ou trois os voisins. La marge est donc du côté de la séparation, et c'est là que l'effort a porté.
+
+\subsection{Pré-fusion hiérarchique, avant SAM2}
+
+Plutôt que de donner à SAM2 les fragments issus du watershed, on regroupe d'abord, sur chaque coupe clé, les instances voisines par \textbf{regroupement hiérarchique} sur le graphe de contact. À chaque étape, on réunit la paire dont la frontière ressemble le plus à l'intérieur d'un os, puis on recalcule les frontières de la région obtenue. Le critère est relatif : cœur moyen de la frontière divisé par le plus faible cœur moyen des deux régions. Un critère absolu échoue, car le watershed place toutes ses frontières dans les creux du cœur. Avec un seuil de 0,6, le pipeline passe de 54 à 60 os, avec moins d'os coupés (de 19 à 16). Au diagnostic des boîtes, l'effet est presque nul : pour juger une fusion, seul le pipeline complet est fiable.
+
+\subsection{Séparation 3D, après la fusion}
+
+Dans chaque objet final, on cherche les cœurs du U-Net en 3D (seuil 0,3, au moins 500 voxels). S'il y en a au moins deux, l'objet est recoupé par watershed, et la découpe n'est gardée que si chaque morceau fait au moins 3000 voxels. Ajoutée seule, la séparation donne 60 à 64 os pour tout seuil de cœur entre 0,2 et 0,5. Ajoutée à la pré-fusion, elle conduit à \textbf{69 os}, et les objets mélangés passent de 26 à 18.
+
+\begin{figure}[H]
+\centering
+\begin{minipage}{0.235\linewidth}\centering{\small\bfseries\color{midgray} Vérité terrain}\\[2pt]\includegraphics[width=\linewidth]{gt_plein.png}\end{minipage}\hfill
+\begin{minipage}{0.235\linewidth}\centering{\small\bfseries\color{midgray} Fusion revue (54)}\\[2pt]\includegraphics[width=\linewidth]{v4_os.png}\end{minipage}\hfill
+\begin{minipage}{0.235\linewidth}\centering{\small\bfseries\color{midgray} + pré-fusion (60)}\\[2pt]\includegraphics[width=\linewidth]{v5_os.png}\end{minipage}\hfill
+\begin{minipage}{0.235\linewidth}\centering{\small\bfseries\color{mainblue} + séparation 3D (69)}\\[2pt]\includegraphics[width=\linewidth]{v6_os.png}\end{minipage}\\[3pt]
+\legende
+\caption{Même coupe de R1 aux trois étapes de la brique 4 (os retrouvés sur R1 et R2 entre parenthèses).}
+\end{figure}
+
+\begin{nonretenu}
+Recoller deux objets selon l'intensité du scanner à leur contact : ce signal ne distingue pas un contact entre deux os d'une coupure dans un même os (AUC de 0,47 à 0,57).
+\end{nonretenu}

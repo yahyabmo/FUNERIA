@@ -1,10 +1,50 @@
 \section{Le pipeline retenu}
 
-\begin{prevu}
-\begin{itemize}
-  \item Schéma d'ensemble, du scan à l'étiquetage final.
-  \item Coupes clés tous les 8 plans, U-Net 2,5D, boîtes, SAM2.1, propagation sur $\pm 8$ coupes.
-  \item Gestion des labels : pré-fusion, fusion sous contraintes, séparation 3D (cœurs puis frontières), raccord en Z.
-  \item La commande qui reproduit le résultat.
-\end{itemize}
-\end{prevu}
+Le pipeline final traite le volume en deux temps. Un U-Net repère les os sur les coupes clés et en déduit une boîte par os ; SAM2 dessine chaque os à partir de sa boîte et le propage dans l'épaisseur. Les morceaux obtenus sont ensuite assemblés en objets 3D.
+
+\pipeline{0}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[im/.style={inner sep=0pt},
+  num/.style={circle,fill=mainblue,text=white,font=\small\bfseries,inner sep=1.5pt,minimum size=5mm},
+  ct/.style={font=\footnotesize,align=center,text width=46mm}]
+  \node[im] (a) at (0,0) {\includegraphics[width=46mm]{pipe_scanner.png}};
+  \node[im] (b) at (5.3,0) {\includegraphics[width=46mm]{pipe_os.png}};
+  \node[im] (c) at (10.6,0) {\includegraphics[width=46mm]{pipe_coeur.png}};
+  \node[im] (d) at (0,-6.1) {\includegraphics[width=46mm]{pipe_instances.png}};
+  \node[im] (e) at (5.3,-6.1) {\includegraphics[width=46mm]{pipe_boites.png}};
+  \node[im] (f) at (10.6,-6.1) {\includegraphics[width=46mm]{v7_os.png}};
+  \foreach \n/\k in {a/1,b/2,c/3,d/4,e/5,f/6}{\node[num] at ($(\n.north west)+(0.35,-0.35)$) {\k};}
+  \node[ct,below=1mm of a] {Coupe clé (une coupe sur 8)};
+  \node[ct,below=1mm of b] {U-Net : probabilité d'os};
+  \node[ct,below=1mm of c] {U-Net : carte de cœur, faible aux contacts};
+  \node[ct,below=1mm of d] {Instances : watershed depuis les cœurs, puis pré-fusion};
+  \node[ct,below=1mm of e] {Une boîte par instance, donnée à SAM2};
+  \node[ct,below=1mm of f] {Résultat sur une coupe voisine};
+\end{tikzpicture}
+\caption{Les étapes du pipeline sur la région R1. Les images 1 à 5 montrent une coupe clé, l'image 6 une coupe voisine sans invite.}
+\end{figure}
+
+Le tableau suivant donne le réglage retenu à chaque étape. Les briques qui ont conduit à chacun de ces choix sont décrites dans les sections suivantes.
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.25}
+\small
+\begin{tabularx}{\linewidth}{>{\bfseries}l >{\raggedright\arraybackslash}X}
+\toprule
+Étape & Réglage retenu\\
+\midrule
+U-Net & 2,5D (coupes $z-1$, $z$, $z+1$), 4 niveaux, 32 canaux au départ, appris de zéro sur la vérité terrain pleine. Deux sorties : os et cœur\\
+Instances & Une coupe clé sur 8 ; seuils os 0,5 et cœur 0,3 ; watershed sur le cœur\\
+Pré-fusion & Regroupement hiérarchique des instances voisines, seuil relatif 0,6\\
+SAM2 & SAM2.1 Hiera b+ d'origine, invites en boîtes, propagation sur 8 coupes de part et d'autre\\
+Fusion & IoU $\geq$ 0,3, interdiction entre instances écartées d'au moins 10 px, unions de la plus sûre à la moins sûre\\
+Séparation 3D & Cœurs 3D (seuil 0,3, au moins 500 voxels), morceaux d'au moins 3000 voxels ; puis découpe le long des frontières prédites par un second U-Net (seuil 0,3)\\
+Raccord en Z & Deux objets qui se passent le relais d'une coupe à la suivante (recouvrement mutuel $\geq$ 0,3) sont réunis, sauf s'ils sont vus séparés sur une même coupe\\
+Temps & Environ 4 minutes par région d'essai et une heure pour l'urne entière, sur un GPU\\
+\bottomrule
+\end{tabularx}
+\caption{Réglages du pipeline final.}
+\end{table}

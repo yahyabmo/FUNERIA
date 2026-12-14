@@ -1,0 +1,52 @@
+\section{Brique 1 : les données d'apprentissage}
+
+Le pipeline de départ retrouve 23 os sur 134. Pour savoir d'où vient cet écart, deux mesures ont été faites avant toute modification.
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[b]{0.42\linewidth}\centering
+\begin{tikzpicture}
+\begin{axis}[xbar,bar width=5mm,scale only axis,width=3.6cm,height=2.2cm,xmin=0,xmax=140,clip=false,
+    symbolic y coords={plein,brut},ytick=data,yticklabels={{GT plein},{GT brut}},
+    yticklabel style={font=\small},nodes near coords,nodes near coords style={font=\bfseries\small},
+    axis lines*=left,xmajorgrids,grid style={midgray!15},xticklabel style={font=\scriptsize},enlarge y limits=0.5]
+  \addplot[fill=fAmber!80,draw=none] coordinates {(112,plein) (49,brut)};
+  \node[anchor=north,font=\small,align=center,yshift=-6mm] at (rel axis cs:0.5,0)
+    {\textbf{Plafond de SAM2} : os retrouvés avec\\des boîtes et un recollage parfaits};
+\end{axis}
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}[b]{0.56\linewidth}\centering
+\begin{tikzpicture}
+\begin{axis}[xbar,bar width=4.5mm,scale only axis,width=3.5cm,height=2.2cm,xmin=0,xmax=60,clip=false,
+    symbolic y coords={c,b,a},ytick=data,yticklabels={{appris sur GT plein},{brut + regroupement},{appris sur GT brut}},
+    yticklabel style={font=\small},nodes near coords={\pgfmathprintnumber{\pgfplotspointmeta}\,\%},
+    nodes near coords style={font=\bfseries\small},axis lines*=left,xmajorgrids,grid style={midgray!15},
+    xticklabel style={font=\scriptsize},enlarge y limits=0.3]
+  \addplot[fill=mainblue!75,draw=none] coordinates {(48,c) (18,b) (8,a)};
+  \node[anchor=north,font=\small,align=center,yshift=-6mm] at (rel axis cs:0.5,0)
+    {\textbf{Boîtes correctes} sur les coupes clés\\(IoU de boîte $\geq$ 0,7 ; 539 sections d'os)};
+\end{axis}
+\end{tikzpicture}
+\end{minipage}
+\caption{Les deux mesures qui ont localisé le problème.}
+\end{figure}
+
+La première mesure le plafond de SAM2. Si on lui donne des boîtes parfaites, tirées de la vérité terrain, et qu'on recolle parfaitement ses morceaux, SAM2 retrouve 112 os sur 134. Il dessine donc bien les os, et l'essentiel de l'écart ne vient pas de lui. Contre la vérité terrain brute, il n'en retrouve que 49, parce que ses masques pleins sont pénalisés sur les os spongieux : c'est une première raison de compter contre la vérité terrain pleine.
+
+La seconde mesure la qualité des boîtes produites par le U-Net. Appris sur la vérité terrain brute, il reproduit les cavités des os spongieux et découpe chacun d'eux en fragments : 8~\% seulement des boîtes encadrent un os entier. Regrouper ces fragments après coup n'aide que partiellement (18~\%).
+
+Nous avons donc fait apprendre le U-Net sur la vérité terrain pleine, en gardant le scanner brut en entrée. La part de boîtes correctes passe de 8~\% à 48~\%, et le pipeline complet passe de 35 à 47 os retrouvés. C'est le plus fort gain obtenu par un seul changement.
+
+\begin{figure}[H]
+\centering
+\begin{minipage}{0.27\linewidth}\centering{\small\bfseries\color{midgray} Vérité terrain pleine}\\[2pt]\includegraphics[width=\linewidth]{gt_plein.png}\end{minipage}\hspace{0.03\linewidth}
+\begin{minipage}{0.27\linewidth}\centering{\small\bfseries\color{midgray} U-Net appris sur le brut}\\[2pt]\includegraphics[width=\linewidth]{v2_os.png}\end{minipage}\hspace{0.03\linewidth}
+\begin{minipage}{0.27\linewidth}\centering{\small\bfseries\color{mainblue} U-Net appris sur le plein}\\[2pt]\includegraphics[width=\linewidth]{v3_os.png}\end{minipage}\\[3pt]
+\legende
+\caption{Même coupe, même fusion : seule la cible d'apprentissage du U-Net change (35 puis 47 os retrouvés sur R1 et R2).}
+\end{figure}
+
+\begin{limite}
+Les masques pleins touchent davantage leurs voisins. À partir de cette étape, une grande part du volume prédit (75~\%, puis 57~\% dans le pipeline final) appartient à des objets qui couvrent au moins 20~\% d'un second os, même petit. Les briques 2 et 4 réduisent ce défaut sans le supprimer.
+\end{limite}

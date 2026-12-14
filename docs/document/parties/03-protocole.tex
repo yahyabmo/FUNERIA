@@ -1,16 +1,33 @@
 \section{Protocole d'évaluation}
 
+Avant de modifier le pipeline, il fallait savoir mesurer ce qu'une modification apporte, sans se tromper sur un gain dû au hasard ou à un réglage trop ajusté. Cette section fixe les régions d'essai, les mesures et les règles de comparaison.
+
 \subsection{Trois régions de l'urne}
-\begin{prevu}
-R1 et R2 pour régler le pipeline (134 gros os), R3 réservée au contrôle final et mesurée une seule fois (42 gros os).
-\end{prevu}
+
+Trois cubes de 128 $\times$ 320 $\times$ 320 voxels sont tirés de l'urne.
+\begin{itemize}
+  \item \textbf{R1 et R2} servent à comparer les variantes et à choisir les réglages. Elles comptent ensemble 134 gros os.
+  \item \textbf{R3} est réservée au contrôle final. Elle n'a servi à aucun choix et n'a été mesurée qu'une seule fois, avec le pipeline figé. Elle compte 42 gros os.
+\end{itemize}
+Les réseaux n'apprennent jamais sur ces trois régions, ni sur une marge de 16 voxels autour. Leur validation pendant l'apprentissage se fait sur des blocs de coupes tenus à part.
 
 \subsection{Les mesures}
-\begin{prevu}
-Os retrouvés (IoU 3D $\geq$ 0,5), os coupés, objets mélangés, os propres en 3D, changements d'identité, VOI.
-\end{prevu}
 
-\subsection{Les plafonds}
-\begin{prevu}
-Les oracles qui indiquent le gain maximal possible de chaque étape, et la règle des deux graines pour tout modèle entraîné.
-\end{prevu}
+Toutes les mesures sont comptées en 3D, sur toute la région, et portent sur les \textbf{gros os}, ceux d'au moins 1000 voxels.
+\begin{itemize}
+  \item \textbf{Os retrouvé} : un gros os de la vérité terrain est recouvert par un objet prédit avec une IoU 3D d'au moins 0,5.
+  \item \textbf{Os coupé} : au moins deux objets prédits couvrent chacun 20~\% ou plus de cet os.
+  \item \textbf{Objet mélangé} : un objet prédit couvre 20~\% ou plus d'au moins deux os.
+  \item \textbf{Os propre en 3D} : l'os est retrouvé ; sur chaque coupe, c'est toujours le même objet qui le couvre en majorité ; et cet objet ne couvre pas 20~\% ou plus d'un autre os. C'est la mesure qui traduit le mieux le but du projet.
+  \item \textbf{Changements d'identité} : le nombre de fois où un os change d'objet majoritaire en montant en Z.
+  \item \textbf{Variation d'information (VOI)}, mesure standard en segmentation 3D d'instances, séparée en deux parts : VOI split pour les os découpés, VOI merge pour les objets qui mélangent plusieurs os. Plus elle est basse, mieux c'est.
+\end{itemize}
+
+\subsection{Les règles de comparaison}
+
+\begin{itemize}
+  \item Tout modèle entraîné l'est avec \textbf{deux graines}. D'une graine à l'autre, un même modèle varie jusqu'à 8 os retrouvés ; un écart plus petit n'est pas interprété.
+  \item Un gain n'est retenu que s'il tient sur \textbf{plusieurs réglages voisins}, et non sur un seul.
+  \item Avant de travailler sur une étape, on mesure son \textbf{plafond} : le score qu'on obtiendrait si cette étape était parfaite, en la remplaçant par un oracle tiré de la vérité terrain. Le plafond indique où se trouve la marge de progression.
+  \item Les \textbf{diagnostics rapides}, comme la qualité des boîtes sans SAM2, servent à trier les idées. La décision se prend toujours sur le pipeline complet.
+\end{itemize}

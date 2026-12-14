@@ -1,16 +1,27 @@
 \section{Contexte et données}
 
 \subsection{L'urne SP141 et son scan}
-\begin{prevu}
-Taille du scan (1707 $\times$ 1722 $\times$ 1816 voxels, réduit à $640^3$), contraste os / sédiment, ce qui rend la tâche difficile (os fragmentés, en contact, de densité proche du sédiment).
-\end{prevu}
+
+Le scan de l'urne mesure 1707 $\times$ 1722 $\times$ 1816 voxels. Pour que les calculs restent raisonnables, il est ramené à une grille de $640^3$ voxels, sur laquelle tout le travail est mené. Une coupe de cette grille montre des os de tailles très variées, souvent fragmentés, serrés les uns contre les autres et en contact sur de longues surfaces. Beaucoup sont spongieux : leur intérieur est fait de travées fines séparées de cavités. Leur densité est proche de celle de certaines parties du sédiment, si bien que le contraste seul ne suffit pas à les isoler.
+
+Deux difficultés en découlent. La première est de repérer chaque os comme un tout, et non comme une poussière de travées. La seconde, plus forte, est de séparer deux os qui se touchent : sur une coupe, rien ne marque nettement la limite entre eux.
 
 \subsection{Les annotations}
-\begin{prevu}
-Vérité terrain brute et vérité terrain pleine, ce qui les distingue, et pourquoi la seconde sert de référence.
-\end{prevu}
+
+L'urne entière a été annotée os par os. Cette annotation, que nous appelons \textbf{vérité terrain brute}, décrit les os spongieux avec toutes leurs cavités. Elle est exacte, mais ne correspond pas à ce qu'attend un utilisateur, qui veut l'os entier et non ses travées une à une.
+
+Nous en avons dérivé une \textbf{vérité terrain pleine}. Pour chaque os pris séparément, et sur chaque coupe, on applique une fermeture morphologique de rayon 3, puis on remplit les trous. L'opération ne remplit que l'intérieur de chaque os : deux os distincts ne fusionnent jamais. Sauf mention contraire, tous les chiffres de ce document sont comptés contre la vérité terrain pleine. Le scanner donné en entrée au pipeline reste brut : la fermeture ne touche que la cible d'apprentissage, et un utilisateur n'aura pas à préparer ses données.
+
+\begin{figure}[H]
+\centering
+\begin{minipage}{0.3\linewidth}\centering\includegraphics[width=\linewidth]{scanner.png}\\[2pt]{\small Scanner}\end{minipage}\hfill
+\begin{minipage}{0.3\linewidth}\centering\includegraphics[width=\linewidth]{gt_brut.png}\\[2pt]{\small Vérité terrain brute}\end{minipage}\hfill
+\begin{minipage}{0.3\linewidth}\centering\includegraphics[width=\linewidth]{gt_plein.png}\\[2pt]{\small Vérité terrain pleine}\end{minipage}
+\caption{Une même coupe de l'urne, un os par couleur. La vérité terrain pleine ferme les os spongieux sans les coller entre eux.}
+\end{figure}
 
 \subsection{Le point de départ : la version de l'équipe}
-\begin{prevu}
-Le pipeline initial, ce qu'il savait faire, et ses limites mesurées.
-\end{prevu}
+
+La première version du pipeline repose sur une idée simple. Un U-Net segmente les os sur une coupe sur huit, appelée coupe clé. Chaque fragment trouvé devient une boîte, donnée comme invite à SAM2, qui dessine l'os correspondant et le propage sur les coupes voisines. Les copies d'un même os, vues depuis plusieurs coupes clés, sont ensuite réunies lorsqu'elles se recouvrent assez.
+
+Cette version établit le principe, mais ses résultats restent faibles. Sur les régions d'essai, elle ne retrouve que 23 gros os sur 134, et 19 seulement sont propres en 3D. La fusion par recouvrement réunit de proche en proche des os différents : de longues chaînes, qui traversent plusieurs os, ne forment qu'un seul objet. C'est ce constat qui a ouvert le travail décrit dans la suite.

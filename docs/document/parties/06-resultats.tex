@@ -1,13 +1,97 @@
 \section{Résultats}
 
 \subsection{Sur les régions de réglage}
-\begin{prevu}Tableau équipe, v7, v8, finale : os propres, retrouvés, changements d'identité, VOI.\end{prevu}
+
+Le tableau suivant reprend chaque version du pipeline, dans l'ordre où elle a été obtenue, avec la brique dont elle vient. Les os retrouvés sont comptés sur R1 et R2 (134 gros os).
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.22}
+\small
+\begin{tabularx}{\linewidth}{c >{\raggedright\arraybackslash}X c c c c c}
+\toprule
+ & Version du pipeline & Brique & Os retrouvés & R1 / R2 & Coupés & Mélangés\\
+\midrule
+0 & Version de l'équipe & & 23 & 9 / 14 & 8 & 10\\
+1 & Fusion avec interdictions & 4 & 30 & 13 / 17 & 17 & 10\\
+2 & Encodeur ResNet34 & 2 & 35 & 16 / 19 & 10 & 13\\
+3 & U-Net appris sur la vérité terrain pleine & 1 & 47 & 28 / 19 & 20 & 28\\
+4 & Fusion revue & 4 & 54 & 33 / 21 & 19 & 27\\
+5 & Pré-fusion hiérarchique & 4 & 60 & 39 / 21 & 16 & 26\\
+6 & Séparation 3D & 4 & 69 & 43 / 26 & 17 & 18\\
+7 & Petit U-Net appris de zéro & 2 & 75 & 43 / 32 & 15 & 17\\
+8 & Séparation le long des frontières apprises & 5 & 80 & 47 / 33 & 15 & 13\\
+\textbf{9} & \textbf{Raccord en Z (version finale)} & \textbf{5} & \textbf{80} & \textbf{46 / 34} & \textbf{13} & \textbf{16}\\
+\bottomrule
+\end{tabularx}
+\caption{Les versions successives du pipeline sur R1 et R2.}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[ybar,bar width=10mm,width=16cm,height=5.2cm,ymin=0,ymax=158,
+    symbolic x coords={v0,v1,v2,v3,v4,v5,v6,v7,v8},xtick=data,
+    xticklabels={{Équipe},{Interdic-\\tions},{ResNet34},{GT plein},{Fusion\\revue},{Pré-fusion},{Séparation\\3D},{Petit\\U-Net},{Frontières\\+ raccord}},
+    xticklabel style={align=center,font=\scriptsize},
+    ylabel={os retrouvés (R1 et R2)},ylabel style={font=\small,text=midgray},
+    yticklabel style={font=\footnotesize,text=midgray},
+    axis lines*=left,ymajorgrids,grid style={midgray!15},
+    nodes near coords,nodes near coords style={font=\bfseries\small,text=darkgray},enlarge x limits=0.07]
+  \addplot[fill=mainblue!80,draw=none] coordinates {(v0,23) (v1,30) (v2,35) (v3,47) (v4,54) (v5,60) (v6,69) (v7,75) (v8,80)};
+  \draw[dashed,midgray] (axis cs:v0,134) -- (axis cs:v8,134);
+  \node[anchor=south east,font=\scriptsize,text=midgray] at (axis cs:v8,134) {134 gros os dans R1 et R2};
+  \draw[dashed,fGood] (axis cs:v0,112) -- (axis cs:v8,112);
+  \node[anchor=north east,font=\scriptsize,text=fGood] at (axis cs:v8,112) {112 : SAM2 avec des boîtes parfaites};
+\end{axis}
+\end{tikzpicture}
+\caption{Os retrouvés à chaque version, face au nombre de gros os et au plafond de SAM2.}
+\end{figure}
+
+Les plus gros gains viennent de la vérité terrain pleine (+12 os), de la séparation 3D (+9) et de la fusion (+7 avec les interdictions, +7 en la revoyant). En os propres en 3D, le pipeline passe de 19 pour la version de l'équipe à 41 après la brique 4, puis 46 après la brique 5 ; la VOI merge passe de 3,13 à 1,06.
+
+\begin{figure}[H]
+\centering
+\begin{minipage}{0.4\linewidth}\centering{\small\bfseries\color{midgray} Version de l'équipe}\\[2pt]\includegraphics[width=\linewidth]{equipe_r1.png}\end{minipage}\hspace{0.04\linewidth}
+\begin{minipage}{0.4\linewidth}\centering{\small\bfseries\color{mainblue} Version finale}\\[2pt]\includegraphics[width=\linewidth]{finale_r1.png}\end{minipage}
+\caption{Même coupe de R1. À gauche, de longues chaînes traversent plusieurs os ; à droite, chaque os a son propre objet. Une vidéo fait défiler les 128 coupes de la région.}
+\end{figure}
 
 \subsection{Sur la région de contrôle}
-\begin{prevu}La mesure unique sur R3, comparée à la version de l'équipe.\end{prevu}
+
+R3 n'a servi à aucun choix. Elle a été mesurée une seule fois, avec le pipeline figé.
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.25}
+\small
+\begin{tabular}{lcccccc}
+\toprule
+R3 (42 gros os) & Os propres & Os retrouvés & Coupés & Mélangés & VOI merge & Changements\\
+\midrule
+Version de l'équipe & 10 & 11 & 0 & 2 & 2,23 & 14\\
+\textbf{Version finale} & \textbf{21} & \textbf{26} & 1 & 4 & \textbf{0,50} & 20\\
+\bottomrule
+\end{tabular}
+\caption{La mesure unique sur la région de contrôle.}
+\end{table}
+
+Les os retrouvés et les os propres font plus que doubler. La proportion d'os retrouvés (26 sur 42, soit 62~\%) est du même ordre que sur les régions de réglage (80 sur 134, soit 60~\%) : le gain ne tient pas à un ajustement sur R1 et R2. Les changements d'identité augmentent légèrement, parce que la version de l'équipe retrouvait peu d'os, et donc en suivait peu.
 
 \subsection{Sur l'urne entière}
-\begin{prevu}Le pipeline appliqué au volume complet, images et vidéos.\end{prevu}
+
+Le pipeline final a été appliqué à l'urne complète, en une heure environ. Il y retrouve 165 gros os, dont 140 ont un objet propre et 25 un objet qui déborde sur un voisin ; 116 gros os ne sont pas retrouvés. Une vidéo fait défiler les 640 coupes.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.36\linewidth]{urne_finale.png}
+\caption{L'urne entière segmentée par le pipeline final, coupe 350 sur 640, une couleur par objet.}
+\end{figure}
 
 \subsection{Limites}
-\begin{prevu}Os encore coupés ou mélangés, écart aux plafonds, ce qui reste difficile.\end{prevu}
+
+\begin{itemize}
+  \item Il reste 102 changements d'identité sur R1 et R2, et l'écart avec le plafond de 81 os propres, à identité et séparation parfaites, est encore large.
+  \item Environ 40~\% des gros os ne sont pas retrouvés, sur les régions d'essai comme sur l'urne entière, et 13 os restent coupés et 16 objets mélangés sur R1 et R2.
+  \item Une seule urne est annotée : la généralisation à d'autres scanners et à d'autres urnes n'est pas mesurée.
+\end{itemize}

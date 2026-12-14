@@ -1,0 +1,52 @@
+\section{Brique 2 : le modèle qui génère les invites}
+
+Le U-Net fournit les boîtes données à SAM2 : sa qualité fixe celle des invites. La question était de savoir s'il valait mieux un U-Net appris de zéro ou un réseau dont l'encodeur est pré-entraîné. Six générateurs, tous appris sur la vérité terrain pleine, ont été placés tour à tour dans le même pipeline complet. Les variantes candidates ont été entraînées sur deux graines.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[ybar,bar width=6mm,width=15.8cm,height=5.2cm,ymin=0,ymax=92,area legend,
+    symbolic x coords={a,b,c,d,e,f},xtick=data,
+    xticklabels={{ResNet34\\de zéro},{ResNet34\\ImageNet},{ResNet34 ImageNet\\2 étages gelés},
+                 {ResNet34\\auto-supervisé},{Petit U-Net\\auto-supervisé},{\textbf{Petit U-Net}\\\textbf{de zéro}}},
+    xticklabel style={align=center,font=\scriptsize},ylabel={os retrouvés (sur 134)},
+    ylabel style={font=\small,text=midgray},yticklabel style={font=\footnotesize},
+    axis lines*=left,ymajorgrids,grid style={midgray!15},nodes near coords,
+    nodes near coords style={font=\scriptsize\bfseries},
+    legend style={font=\scriptsize,draw=none,at={(0.5,1.03)},anchor=south},legend columns=2,
+    enlarge x limits=0.09]
+  \addplot[fill=mainblue!75,draw=none] coordinates {(a,69) (b,71) (c,70) (d,67) (e,57) (f,75)};
+  \addplot[fill=mainblue!35,draw=none] coordinates {(a,61) (b,75) (e,58) (f,72)};
+  \legend{graine 0,graine 1}
+\end{axis}
+\end{tikzpicture}
+\caption{Os retrouvés sur R1 et R2 selon le générateur d'invites.}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.25}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Générateur & Os retrouvés (moy.) & Boîtes correctes & Coupés & Mélangés & Dice val.\\
+\midrule
+ResNet34 de zéro & 65,0 & 48~\% & 17,5 & 16,5 & 0,896\\
+ResNet34 ImageNet & 73,0 & 50~\% & 15,5 & 18,5 & 0,901\\
+\textbf{Petit U-Net de zéro} & \textbf{73,5} & \textbf{53~\%} & \textbf{14,5} & \textbf{15,5} & \textbf{0,906}\\
+\bottomrule
+\end{tabular}
+\caption{Les trois générateurs comparés sur deux graines.}
+\end{table}
+
+\begin{retenir}
+Le petit U-Net appris de zéro. Il fait jeu égal avec le ResNet34 pré-entraîné sur ImageNet, avec moins d'os coupés et de mélanges, un réseau bien plus léger et aucune dépendance à des poids extérieurs. Le ResNet34 appris de zéro est nettement en dessous.
+\end{retenir}
+
+D'autres pistes ont été essayées sans gain.
+\begin{itemize}
+  \item \textbf{Plus de capacité ou de contexte} (ResNet50, cinq coupes en entrée, apprentissage deux fois plus long) : 49 à 50~\% de boîtes correctes à chaque fois, un plateau.
+  \item \textbf{Gel des deux premiers étages} de l'encodeur pré-entraîné : 70 os.
+  \item \textbf{Augmentation forte} (rotations quelconques, contraste, gain, bruit) : 45,6~\% de boîtes correctes contre 47,7~\%.
+  \item \textbf{Pré-entraînement auto-supervisé}, par reconstruction du scanner à partir de blocs masqués et bruités : il dégrade le résultat (57 et 58 os pour le petit U-Net). Avec une seule urne, le réseau voit déjà toutes les images en apprentissage supervisé. L'idée reste à reprendre avec d'autres urnes, même non annotées.
+\end{itemize}
