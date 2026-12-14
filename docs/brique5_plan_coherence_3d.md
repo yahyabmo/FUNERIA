@@ -80,7 +80,7 @@ Le plus gros gisement restant : 69 os contre 88 avec une séparation parfaite, e
 
 1. Figer le pipeline retenu et mesurer R3 une seule fois.
 2. Mettre à jour le document pour l'équipe et l'encadrant (`docs/avancement/`) : ajouter la brique 5, avec les os 3D propres comme mesure principale, le tableau de bord 3D et les plafonds.
-3. Faire une vidéo napari de la différence entre le **pipeline de l'équipe** (version de départ) et la **version finale**, sur la même coupe, avec le GT plein à côté : GT plein | équipe | finale, et les mêmes couleurs pour un même os.
+3. Faire une vidéo napari de la différence entre le **pipeline de l'équipe** (version de départ) et la **version finale**, en deux colonnes seulement : équipe | finale, sur les mêmes coupes.
 4. Faire la vidéo de l'urne entière avec la version finale (R3 masquée tant que le chiffre final n'est pas publié).
 
 ## Règles
