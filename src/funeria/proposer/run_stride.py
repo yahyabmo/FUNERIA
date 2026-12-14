@@ -24,7 +24,7 @@ from .evaluate import evaluate
 from .hierarchy import merge_keys
 from .instances import unet_instances
 from .run_night import Log
-from .split3d import split_objects
+from .split3d import separate
 from .stride import fusion_report, key_slices, segment, slice_labels
 from .stride_monitor import measured_run
 
@@ -73,7 +73,7 @@ def run_region(args, name, crop, backend, log, progress=None) -> list[str]:
                                        batch=args.unet_batch)
             if scored:
                 reference = unet_instances(full, args.fg_threshold, args.core_threshold)
-            core3d = full[1] if split is not None else None
+            core3d = full[1:] if split is not None else None
             del full
         t0 = time.time()
         prob = unet.predict_region(model, volumes()[0], crop, device=args.device,
@@ -101,7 +101,7 @@ def run_region(args, name, crop, backend, log, progress=None) -> list[str]:
                       reach, args.merge_iou, args.merge_contain, args.group_size, log, links,
                       progress, cannot, cache)
         if split is not None:                            # séparation 3D des objets mélangés
-            out["merged"], n_split = split_objects(out["merged"], core3d, split)
+            out["merged"], n_split = separate(out["merged"], core3d, split, getattr(args, "frontiere", None))
             log(name, f"Séparation 3D : {n_split} objets recoupés")
         if progress is not None:
             progress({"phase": "saving"})
@@ -166,6 +166,7 @@ def main(argv=None):
                         "instances de chaque coupe clé avant SAM2 (seuil ; absent : aucune)")
     parser.add_argument("--split", type=float, help="séparation 3D des objets après fusion "
                         "(seuil du cœur U-Net, cf. split3d ; absent : aucune)")
+    parser.add_argument("--frontiere", type=float, help="séparation 3D aussi par la frontière apprise")
     parser.add_argument("--save-tracks", action="store_true",
                         help="garde les morceaux SAM2 (tracks.pkl) pour rejouer la fusion (refusion)")
     parser.add_argument("--tag", help="suffixe du dossier de sortie (ex. : nom du U-Net utilisé)")

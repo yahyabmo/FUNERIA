@@ -60,6 +60,17 @@ def split_objects(pred: np.ndarray, core: np.ndarray, core_t: float, min_seed: i
     return compact(out.astype(np.uint32))[0], n_split
 
 
+def separate(pred, prob, core_t: float, front_t: float | None = None):
+    """Séparation 3D de la v7 par les cœurs (prob[0]), puis, si `front_t` et une carte de
+    frontière (prob[1], U-Net `--frontiere`) sont donnés, le long des frontières apprises."""
+    out, n = split_objects(pred, prob[0], core_t)
+    if front_t is not None and len(prob) > 1:
+        from .frontiere import split_frontier
+        out, m = split_frontier(out, prob[1], front_t, erosion=4)
+        n += m
+    return out, n
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--run", default="unet_p8_box_cl20_r34_plein")
