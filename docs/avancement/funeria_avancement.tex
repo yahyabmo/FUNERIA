@@ -8,7 +8,7 @@
 \usepackage[french]{babel}
 \usepackage[margin=2.2cm,top=2cm,bottom=2.2cm,footskip=0.9cm]{geometry}
 \usepackage{graphicx}
-\graphicspath{{../parcours/img/}}
+\graphicspath{{../parcours/img/}{img/}}
 \usepackage{booktabs}
 \usepackage{array}
 \usepackage{tabularx}
@@ -100,33 +100,35 @@
 
 Le pipeline segmente le volume coupe par coupe : un U-Net repère les os sur une coupe sur huit et
 fournit une boîte par os à SAM2, qui dessine chaque os et le propage sur les coupes voisines ; les
-morceaux obtenus sont ensuite regroupés en objets 3D. Le travail a été mené selon quatre
-briques : les données d'apprentissage, le modèle qui génère les prompts, l'adaptation de SAM2, et
-la gestion des labels.
+morceaux obtenus sont ensuite regroupés en objets 3D. Le travail a été mené selon cinq
+briques : les données d'apprentissage, le modèle qui génère les prompts, l'adaptation de SAM2, la
+gestion des labels, et la cohérence des os en 3D.
 
 \begin{center}
 \begin{tikzpicture}
-\begin{axis}[ybar,bar width=11mm,width=16.4cm,height=5.3cm,ymin=0,ymax=158,
-    symbolic x coords={v0,v1,v2,v3,v4,v5,v6,v7},xtick=data,
-    xticklabels={{Pipeline\\de départ},{Fusion avec\\interdictions},{Encodeur\\ResNet34},{U-Net appris\\sur GT plein},{Fusion\\re-réglée},{Pré-fusion\\hiérarchique},{Séparation\\3D},{Petit U-Net\\GT plein}},
+\begin{axis}[ybar,bar width=10mm,width=16.4cm,height=5.3cm,ymin=0,ymax=158,
+    symbolic x coords={v0,v1,v2,v3,v4,v5,v6,v7,v8},xtick=data,
+    xticklabels={{Pipeline\\de départ},{Fusion avec\\interdictions},{Encodeur\\ResNet34},{U-Net appris\\sur GT plein},{Fusion\\re-réglée},{Pré-fusion\\hiérarchique},{Séparation\\3D},{Petit U-Net\\GT plein},{Frontières\\+ raccord}},
     xticklabel style={align=center,font=\scriptsize},
     ylabel={os retrouvés (R1 + R2)},ylabel style={font=\small,text=fMuted},
     yticklabel style={font=\footnotesize,text=fMuted},
     axis lines*=left,ymajorgrids,grid style={fMuted!15},
     nodes near coords,nodes near coords style={font=\bfseries\small,text=fInk},enlarge x limits=0.07]
-  \addplot[fill=fBlue!80,draw=none] coordinates {(v0,23) (v1,30) (v2,35) (v3,47) (v4,54) (v5,60) (v6,69) (v7,75)};
-  \draw[dashed,fMuted] (axis cs:v0,134) -- (axis cs:v7,134);
-  \node[anchor=south east,font=\scriptsize,text=fMuted] at (axis cs:v7,134) {134 gros os dans R1 + R2};
-  \draw[dashed,fGood] (axis cs:v0,112) -- (axis cs:v7,112);
-  \node[anchor=south east,font=\scriptsize,text=fGood] at (axis cs:v7,112) {112 : SAM2 avec des boîtes parfaites};
+  \addplot[fill=fBlue!80,draw=none] coordinates {(v0,23) (v1,30) (v2,35) (v3,47) (v4,54) (v5,60) (v6,69) (v7,75) (v8,80)};
+  \draw[dashed,fMuted] (axis cs:v0,134) -- (axis cs:v8,134);
+  \node[anchor=south east,font=\scriptsize,text=fMuted] at (axis cs:v8,134) {134 gros os dans R1 + R2};
+  \draw[dashed,fGood] (axis cs:v0,112) -- (axis cs:v8,112);
+  \node[anchor=south east,font=\scriptsize,text=fGood] at (axis cs:v8,112) {112 : SAM2 avec des boîtes parfaites};
 \end{axis}
 \end{tikzpicture}
 \end{center}
 
 \begin{tcolorbox}[enhanced,colback=fLight,colframe=fLight,arc=4pt,left=10pt,right=10pt,top=6pt,bottom=6pt]
-\textbf{\color{fBlue}Résultat.} Sur les régions de test R1 et R2, le nombre de gros os retrouvés
-(IoU 3D $\geq$ 0,5 contre le GT plein) passe de \textbf{23 à 75 sur 134}. Les réglages ont été
-choisis sur R1 et R2 ; R3 n'a jamais été utilisée et servira au chiffre final.
+\textbf{\color{fBlue}Résultat.} Sur R1 et R2, régions où les réglages ont été choisis, les gros
+os retrouvés (IoU 3D $\geq$ 0,5 contre le GT plein) passent de \textbf{23 à 80 sur 134}, et les
+\textbf{os 3D propres} (un os, un objet, sur toute sa hauteur) de \textbf{19 à 46}. Sur
+\textbf{R3, jamais utilisée et mesurée une seule fois avec le pipeline figé}, les os retrouvés
+passent de \textbf{11 à 26 sur 42} et les os 3D propres de \textbf{10 à 21}.
 
 \textbf{\color{fBlue}Ce qui est établi.}
 \begin{enumerate}[leftmargin=1.4em]
@@ -138,10 +140,13 @@ choisis sur R1 et R2 ; R3 n'a jamais été utilisée et servira au chiffre final
         encodeur ResNet, pré-entraînement ImageNet ou auto-supervisé n'apportent rien de plus.
   \item \textbf{Séparer les objets qui englobent plusieurs os} rapporte plus que de mieux fusionner.
   \item \textbf{Adapter SAM2 par LoRA} améliore les masques coupe par coupe mais pas le résultat en 3D.
+  \item \textbf{La cohérence 3D se mesure à part} : un os peut être « retrouvé » tout en changeant
+        d'objet le long de Z. Une frontière entre os apprise par le U-Net et un raccord en Z
+        améliorent les deux mesures à la fois.
 \end{enumerate}
 \end{tcolorbox}
 
-\subsection*{État des quatre briques}
+\subsection*{État des cinq briques}
 \begin{center}
 \renewcommand{\arraystretch}{1.3}
 \begin{tabularx}{\linewidth}{>{\bfseries}l >{\raggedright\arraybackslash}X >{\bfseries}l}
@@ -152,6 +157,7 @@ Brique & Choix retenu & État\\
 2. Générateur de prompts & Petit U-Net 2.5D appris de zéro sur le GT plein, prompts en boîtes & \textcolor{fGood}{retenu}\\
 3. Adaptation de SAM2 & LoRA testé à trois endroits et sur deux cibles : sans gain & \textcolor{fAmber!85!black}{SAM2 d'origine}\\
 4. Gestion des labels & Fusion avec interdictions, pré-fusion hiérarchique, séparation 3D & \textcolor{fGood}{retenu}\\
+5. Cohérence 3D & Séparation le long des frontières apprises, raccord en Z ; suivi continu testé & \textcolor{fGood}{retenu}\\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -243,8 +249,9 @@ Instances & Une coupe clé sur 8 ; seuils os 0,5 et cœur 0,3 ; watershed sur le
 Pré-fusion & Regroupement hiérarchique des instances voisines (seuil relatif 0,6)\\
 SAM2 & SAM2.1 Hiera b+ d'origine, prompts en boîtes, propagation sur 8 coupes de part et d'autre\\
 Fusion & Contacts sur la coupe clé, IoU $\geq$ 0,3, interdiction entre instances écartées d'au moins 10 px, unions de la plus sûre à la moins sûre\\
-Séparation 3D & Cœurs 3D (seuil 0,3, au moins 500 voxels), watershed, morceaux d'au moins 3000 voxels\\
-Temps & Environ 3 minutes par région de test sur un GPU de deepeirb\\
+Séparation 3D & Cœurs 3D (seuil 0,3, au moins 500 voxels), watershed, morceaux d'au moins 3000 voxels ; puis le long des frontières entre os prédites par un second U-Net (seuil 0,3)\\
+Raccord en Z & Deux objets qui se passent le relais d'une coupe à la suivante (recouvrement mutuel $\geq$ 0,3) sont réunis, sauf s'ils sont vus séparés sur une même coupe\\
+Temps & Environ 4 minutes par région de test, environ une heure pour l'urne entière (GPU de deepeirb)\\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -497,6 +504,85 @@ atteint déjà 112 os sur 134 quand les boîtes sont bonnes.
 \end{retenir}
 
 % ======================================================================
+\clearpage
+\section{Brique 5 : des os cohérents en 3D}
+
+\textbf{Le problème.} Le critère « os retrouvé » (IoU 3D $\geq$ 0,5) accepte un os coloré pour
+moitié d'un objet et pour moitié d'un autre. En faisant défiler les coupes, un tel os change de
+couleur : ce n'est pas un objet 3D utilisable. Un second critère, plus strict, a donc été ajouté.
+
+\begin{tcolorbox}[enhanced,colback=fLight,colframe=fLight,arc=4pt,left=10pt,right=10pt,top=6pt,bottom=6pt]
+\textbf{\color{fBlue}Os 3D propre.} Un gros os du GT est propre s'il est retrouvé (IoU 3D
+$\geq$ 0,5), si, coupe par coupe, c'est toujours ce même objet qui le couvre en majorité (aucun
+changement d'objet le long de Z), et si cet objet ne couvre pas 20~\% ou plus d'un autre os.
+On suit aussi les \textbf{changements d'identité} (le nombre de fois où un os change d'objet en
+montant en Z) et la variation d'information : \textbf{VOI split} (os découpés ou qui changent
+d'objet) et \textbf{VOI merge} (objets qui mélangent plusieurs os), mesures standard en
+segmentation 3D d'instances.
+\end{tcolorbox}
+
+\textbf{Le diagnostic.} Sur R1 + R2, le pipeline de la brique 4 retrouve 75 os, mais seulement
+\textbf{41 sont propres} ; 54 os changent d'objet au moins une fois (124 changements). La forme
+des os, elle, est aussi régulière d'une coupe à l'autre que celle du GT (Dice entre coupes
+voisines 0,88 contre 0,87). Les changements tombent surtout sur les coupes clés : chaque coupe clé
+relance SAM2, et les copies d'un même os ne sont pas toujours recollées. Plafonds mesurés avec le
+GT : 55 os propres avec une identité parfaite, 57 avec une séparation parfaite, \textbf{81 avec les
+deux}.
+
+\begin{center}
+\renewcommand{\arraystretch}{1.28}
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}X c c c c}
+\toprule
+Variante (R1 + R2, 134 gros os) & Os 3D propres & Os retrouvés & Changements & VOI merge\\
+\midrule
+Pipeline de la brique 4 & 41 & 75 & 124 & 1,09\\
+Suivi continu par SAM2 (une identité par os, association aux coupes clés) & 46 & 72 & 94 & 1,21\\
++ séparation le long des frontières apprises & 43 & 80 & 127 & 1,06\\
+\textbf{+ frontières et raccord en Z (retenu)} & \textbf{46} & \textbf{80} & \textbf{102} & \textbf{1,06}\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{itemize}
+  \item \textbf{Suivi continu} : une seule session SAM2 monte en Z ; à chaque coupe clé, les
+        instances du U-Net sont associées aux os déjà suivis (appariement optimal sur l'IoU),
+        corrigent un os qui a dérivé, ou démarrent un nouvel os. L'identité est mieux gardée,
+        mais les os suivis longtemps débordent sur leurs voisins : moins d'os retrouvés. Non retenu.
+  \item \textbf{Frontière entre os} : un second petit U-Net apprend une troisième sortie, les
+        voxels où deux os du GT plein se touchent, dans la coupe et entre coupes voisines. Dans les
+        objets mélangés, elle repère les vrais contacts mieux que la carte de cœur (AUC 0,89 et
+        0,82 sur R1 et R2, contre 0,83 et 0,71). Les objets sont recoupés le long de ces
+        frontières : +5 os retrouvés et moins de mélanges, identique sur deux graines.
+  \item \textbf{Raccord en Z} : deux objets dont l'un prend le relais de l'autre d'une coupe à la
+        suivante (recouvrement mutuel $\geq$ 0,3) sont réunis, sauf s'ils sont vus séparés sur une
+        même coupe. Il retire 20~\% des changements d'identité sans perte.
+\end{itemize}
+
+\textbf{R3, mesurée une seule fois} avec le pipeline figé, sur une région jamais utilisée :
+
+\begin{center}
+\renewcommand{\arraystretch}{1.28}
+\begin{tabular}{lccccc}
+\toprule
+R3 (42 gros os) & Os 3D propres & Os retrouvés & Os coupés & Objets mélangés & VOI merge\\
+\midrule
+Pipeline de départ & 10 & 11 & 0 & 2 & 2,23\\
+\textbf{Pipeline final} & \textbf{21} & \textbf{26} & 1 & 4 & \textbf{0,50}\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth]{equipe_vs_finale.png}\\[2pt]
+{\small\color{fMuted}\hspace*{0.05\linewidth}Pipeline de départ\hfill Pipeline final\hspace*{0.12\linewidth}}
+\caption{Même coupe de test de R1, vue dans napari. À gauche, de longues chaînes traversent
+plusieurs os ; à droite, chaque os a son propre objet. La vidéo qui fait défiler les 128 coupes
+accompagne ce document.}
+\end{figure}
+
+% ======================================================================
+\clearpage
 \section{Bilan}
 
 \begin{center}
@@ -512,7 +598,9 @@ atteint déjà 112 os sur 134 quand les boîtes sont bonnes.
 4 & Fusion re-réglée & 4 & 54 & 33 / 21 & 19 & 27\\
 5 & Pré-fusion hiérarchique & 4 & 60 & 39 / 21 & 16 & 26\\
 6 & Séparation 3D & 4 & 69 & 43 / 26 & 17 & 18\\
-\textbf{7} & \textbf{Petit U-Net sur GT plein (retenu)} & \textbf{2} & \textbf{75} & \textbf{43 / 32} & \textbf{15} & \textbf{17}\\
+7 & Petit U-Net sur GT plein & 2 & 75 & 43 / 32 & 15 & 17\\
+8 & Séparation le long des frontières apprises & 5 & 80 & 47 / 33 & 15 & 13\\
+\textbf{9} & \textbf{Raccord en Z (retenu)} & \textbf{5} & \textbf{80} & \textbf{46 / 34} & \textbf{13} & \textbf{16}\\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -521,42 +609,54 @@ atteint déjà 112 os sur 134 quand les boîtes sont bonnes.
 \centering
 \begin{minipage}{0.3\linewidth}\centering{\small\bfseries\color{fMuted} GT plein}\\[2pt]\includegraphics[width=\linewidth]{gt_plein.png}\end{minipage}\hfill
 \begin{minipage}{0.3\linewidth}\centering{\small\bfseries\color{fMuted} Pipeline de départ}\\[2pt]\includegraphics[width=\linewidth]{v0_os.png}\end{minipage}\hfill
-\begin{minipage}{0.3\linewidth}\centering{\small\bfseries\color{fBlue} Pipeline retenu}\\[2pt]\includegraphics[width=\linewidth]{v7_os.png}\end{minipage}\\[3pt]
+\begin{minipage}{0.3\linewidth}\centering{\small\bfseries\color{fBlue} Pipeline de la brique 4}\\[2pt]\includegraphics[width=\linewidth]{v7_os.png}\end{minipage}\\[3pt]
 \legende
-\caption{Coupe de test de R1. Dans le pipeline de départ, de longues chaînes d'os différents ne forment qu'un objet (une seule couleur) ; dans le pipeline retenu, la plupart des os retrouvés ont leur propre objet, mais certains débordent encore sur leurs voisins.}
+\caption{Coupe de test de R1. Dans le pipeline de départ, de longues chaînes d'os différents ne forment qu'un objet (une seule couleur) ; après la brique 4, la plupart des os retrouvés ont leur propre objet.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.36\linewidth]{urne_finale.png}
+\caption{L'urne entière (coupe 350 sur 640) segmentée par le pipeline final, une couleur par
+objet. Une seconde vidéo fait défiler les 640 coupes.}
 \end{figure}
 
 \textbf{Les plus gros gains} viennent du GT plein (+12 os), de la séparation 3D (+9) et de la
-fusion (+7 avec les interdictions, +7 en la re-réglant).
+fusion (+7 avec les interdictions, +7 en la re-réglant). En os 3D propres, le pipeline passe de
+19 (départ) à 41 (brique 4) puis 46 (brique 5) sur R1 + R2, et de 10 à 21 sur R3.
 
 \begin{limite}
 \begin{itemize}[leftmargin=1.1em]
-  \item Les réglages ont été choisis sur R1 et R2 : le chiffre de 75 est optimiste. Le chiffre de
-        référence sera celui de R3, mesuré une seule fois avec le pipeline figé.
-  \item L'écart entre 75 et le plafond de 88 (séparation parfaite) est surtout fait d'objets qui
-        englobent encore plusieurs os ; la carte de cœur du U-Net ne suffit pas à les distinguer.
+  \item Les réglages ont été choisis sur R1 et R2 ; le chiffre de référence est celui de R3
+        (26 os retrouvés et 21 os 3D propres sur 42), un peu plus bas en proportion.
+  \item Il reste 102 changements d'identité sur R1 + R2, et l'écart avec le plafond de 81 os
+        propres (identité et séparation parfaites) est encore large.
   \item Une seule urne : la généralisation à d'autres scanners n'est pas mesurée.
 \end{itemize}
 \end{limite}
 
 \section{Suite}
 \begin{enumerate}
-  \item \textbf{Mesurer R3} avec le pipeline retenu, une seule fois.
   \item \textbf{Livrable} : regrouper le code dans un seul dépôt, avec un fichier
         \texttt{pixi.toml} pour les dépendances, et des instructions pour lancer le pipeline sur un
         nouveau volume sans connaître le code.
   \item \textbf{D'autres urnes}, même non annotées. Elles permettraient de tester la
         généralisation, et de rendre utile le pré-entraînement auto-supervisé.
-  \item \textbf{Séparer les objets mélangés}, en cherchant un signal plus discriminant que la carte
-        de cœur : prédiction de frontières ou de distances.
+  \item \textbf{Vérifier sur les autres axes} : passer aussi le pipeline en faisant défiler Y puis
+        X, et ne garder que ce qui est cohérent sur les trois axes, pour réduire les changements
+        d'identité restants. Coût : SAM2 trois fois.
+  \item \textbf{Tester les poids MedSAM2} (SAM2 affiné sur des volumes médicaux) à la place de
+        SAM2.1, sans apprentissage.
 \end{enumerate}
 
 \begin{tcolorbox}[enhanced,colback=fLight,colframe=fLight,arc=3pt,left=8pt,right=8pt,top=5pt,bottom=5pt]
 {\small\textbf{\color{fBlue}Reproduire le pipeline retenu sur une région.}\par
 {\footnotesize\ttfamily python -m funeria.proposer.unet --arch unet --target plein --steps 12000\\
+python -m funeria.proposer.unet --arch unet --target plein --steps 12000 --frontiere\\
 python -m funeria.proposer.run\_stride --region R1 --step 8 --core-threshold 0.3\\
 \hspace*{2em}--pre-merge 0.6 --cannot-gap 10 --merge-iou 0.3 --merge-contain 1.1 --split 0.3\\
-\hspace*{2em}--unet runs/proposer640/models/unet\_plein.pt}}
+\hspace*{2em}--frontiere 0.3 --raccord 0.3 --unet runs/proposer640/models/unet\_plein.pt\\
+\hspace*{2em}--unet-frontiere runs/proposer640/models/unet\_plein\_front.pt}}
 \end{tcolorbox}
 
 % ======================================================================
@@ -586,6 +686,13 @@ Brique & Essai & Résultat (R1 + R2) & Retenu\\
 4 & Pré-fusion, critère relatif (0,4 ; 0,6) & 59 ; 60 & 0,6\\
 4 & Recollage selon l'intensité au contact & AUC 0,47 à 0,57 & non\\
 4 & Séparation 3D, seuil de cœur 0,2 à 0,5 & 60 à 64 seule ; 69 avec la pré-fusion & 0,3\\
+5 & Plafonds en os 3D propres : identité, séparation, les deux & 55 ; 57 ; 81 (base 41) & \\
+5 & Suivi continu par SAM2 & 46 propres, 72 retrouvés & non\\
+5 & Frontière apprise : AUC des contacts dans les mélanges & 0,89 / 0,82 (cœur 0,83 / 0,71) & \\
+5 & Séparation par frontière seule (deux graines) & 43 propres, 80 retrouvés & oui\\
+5 & U-Net à frontière pour tout le pipeline & 39 et 45 propres selon la graine & non\\
+5 & Suivi + frontière (+ raccord) & 44 à 48 propres, 68 à 72 retrouvés & non\\
+5 & Raccord en Z (0,3 ; 0,5) & 46 ; 44 propres, 80 retrouvés & 0,3\\
 \bottomrule
 \end{tabularx}}
 
