@@ -59,7 +59,7 @@ Conséquence pour nous : à score égal, préférer un réglage qui produit du �
 
 ## 6. LoRA sur SAM2 (29:21 à 33:56)
 
-État annoncé : un entraînement LoRA de SAM2 est déjà lancé sur deepeirb. Les résultats ne sont pas encore connus.
+État annoncé en réunion : un entraînement LoRA de SAM2 serait déjà lancé sur deepeirb. Correction du 14/12 : c'était Yahya qui parlait, et ce qui tournait ce jour-là était l'entraînement du U-Net ResNet. Aucun travail LoRA n'existait avant le 14/12. La brique 3 a été faite ce jour-là (`docs/brique3_lora_sam2.md`).
 
 Ses remarques :
 
@@ -112,7 +112,7 @@ Consigne de Nicolas pour nos U-Net :
 |---|---|---|
 | 1. Données | GT plein adopté (équipe + validé par Nicolas) | Garder le GT brut comme 2ᵉ modalité dans les comparaisons finales |
 | 2. Prompts | U-Net ResNet34 plein, 49 % de bonnes boîtes, plateau | Augmentation de données (miroir, rotation, contraste, bruit, gain) ; comparer U-Net de zéro et ResNet pré-entraîné |
-| 3. SAM2 | LoRA lancé sur deepeirb | Documenter où LoRA s'applique (encodeur image / masque), plan d'expérience, apprentissage sur brut et sur plein ; régler taille max et pas de propagation |
+| 3. SAM2 | LoRA pas encore commencé (fait le 14/12, sans gain) | Documenter où LoRA s'applique (encodeur image / masque), plan d'expérience, apprentissage sur brut et sur plein ; régler taille max et pas de propagation |
 | 4. Labels | Fusion avec interdictions (gap 10, IoU 0.3) | Essayer le clustering hiérarchique de labels ; privilégier la sur-fusion à la sur-segmentation |
 | Livrable | Code dispersé (plusieurs dépôts) | Fusionner en un seul dépôt, `pixi.toml`, instructions, élaguer les pistes mortes |
 | Rendu | | Document de synthèse envoyé à Nicolas avant la prochaine réunion |

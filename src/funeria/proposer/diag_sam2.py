@@ -82,7 +82,7 @@ def funnel(gt, keys, labels_by_key, pieces, pred, unet3d) -> dict:
     return count
 
 
-def gt_prompt_ceiling(region, gt, keys, reach, device, log=print) -> dict:
+def gt_prompt_ceiling(region, gt, keys, reach, device, log=print, lora=None) -> dict:
     """SAM2 avec boîtes GT parfaites sur les coupes clés + recollage parfait."""
     from ..interactive.engine import load_backend
     from .stride import segment
@@ -93,7 +93,7 @@ def gt_prompt_ceiling(region, gt, keys, reach, device, log=print) -> dict:
         offset = max(offset, int(plane.max()))
         labels_by_key.append(plane)
     backend = load_backend(str(ROOT / "checkpoints/sam2.1_hiera_base_plus.pt"),
-                           "configs/sam2.1/sam2.1_hiera_b+.yaml", device)
+                           "configs/sam2.1/sam2.1_hiera_b+.yaml", device, lora)
     try:
         out = segment(backend, region.frames, gt.shape, labels_by_key, keys, "box", reach,
                       2.0, None, 24, log)
@@ -119,6 +119,7 @@ def main(argv=None):
     parser.add_argument("--reference", default="unet3d_reference_r34_none")
     parser.add_argument("--gt-prompts", action="store_true")
     parser.add_argument("--device", default="cuda")
+    parser.add_argument("--lora", help="matrices LoRA de SAM2 (brique 3) pour le plafond")
     args = parser.parse_args(argv)
 
     store, data = load_tracks(OUT_ROOT / args.region / args.run / "tracks.pkl")
@@ -137,10 +138,10 @@ def main(argv=None):
     print("Entonnoir (GT plein) :", json.dumps(report["entonnoir_gt_plein"]), flush=True)
     if args.gt_prompts:
         report["plafond_sam2_prompts_gt"] = gt_prompt_ceiling(
-            region, gt, keys, 8, args.device)
+            region, gt, keys, 8, args.device, lora=args.lora)
         print("Plafond SAM2 avec prompts GT :", report["plafond_sam2_prompts_gt"], flush=True)
     region.close()
-    path = OUT_ROOT / args.region / "diag_sam2.json"
+    path = OUT_ROOT / args.region / ("diag_sam2" + ("_lora" if args.lora else "") + ".json")
     path.write_text(json.dumps(report, indent=1))
     print("Écrit :", path)
 

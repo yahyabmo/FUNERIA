@@ -208,3 +208,20 @@ Ordre : protocole, puis A, B, C, D. Chaque option est mesurée contre la même r
   avec d'autres urnes). Séparation 3D revérifiée avec ce modèle : 0,3 reste le meilleur (75,
   sans séparation 65). Pipeline : `run_stride --core-threshold 0.3 --pre-merge 0.6
   --cannot-gap 10 --merge-iou 0.3 --merge-contain 1.1 --split 0.3 --unet .../unet_plein.pt`.
+- 14/12 : **brique 3 terminée, LoRA pas retenu**, synthèse dans `docs/brique3_lora_sam2.md`.
+  LoRA rang 8 sur SAM2.1 b+ (`sam2_lora.py`, données `sam2_lora_data.py`, `run_stride --lora`),
+  3 endroits × 2 cibles, puis pipeline v7 sur R1 + R2 (GT plein) :
+
+  | SAM2 | IoU coupe par coupe (val.) | Os trouvés /134 | Coupés | Mélangés |
+  | --- | --- | --- | --- | --- |
+  | **D'origine** | 0,682 | **75** | 15 | 17 |
+  | LoRA décodeur | 0,712 | 70 | 18 | 19 |
+  | LoRA encodeur | 0,729 | 59 | 22 | 27 |
+  | LoRA les deux | 0,736 | 72 | 28 | 29 |
+  | LoRA appris sur GT brut (3 endroits) | 0,63 à 0,67 (brut) | 39 à 44 | | |
+
+  - Fusion re-réglée (9 réglages, même grille) : d'origine 72 à 77, LoRA 68 à 74.
+  - Plafond SAM2 avec boîtes GT parfaites : d'origine 112, LoRA les deux 110, décodeur 108.
+  - Le gain coupe par coupe ne passe pas la propagation (mémoire de SAM2 non adaptée). SAM2
+    n'est pas le goulot. LoRA « vidéo » possible mais lourd pour un gain plafonné.
+  - Le LoRA « déjà lancé » évoqué en réunion n'existait pas (c'était l'entraînement du ResNet).

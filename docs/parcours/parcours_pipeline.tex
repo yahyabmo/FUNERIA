@@ -205,7 +205,7 @@
   \node[rounded corners=6pt,fill=fLight,minimum width=48mm,minimum height=20mm,align=center] at (5.6,0)
     {{\fontsize{26}{28}\selectfont\bfseries\color{fBlue}8}\\[2pt]{\small versions successives}};
   \node[rounded corners=6pt,fill=fLight,minimum width=48mm,minimum height=20mm,align=center] at (11.2,0)
-    {{\fontsize{26}{28}\selectfont\bfseries\color{fBlue}3 / 4}\\[2pt]{\small briques de Nicolas faites}};
+    {{\fontsize{26}{28}\selectfont\bfseries\color{fBlue}4 / 4}\\[2pt]{\small briques de Nicolas traitées}};
 \end{tikzpicture}
 \end{center}
 
@@ -232,8 +232,8 @@ La région R3 n'a jamais été utilisée : elle est gardée pour le chiffre fina
         morceaux d'un même os avant SAM2, et on recoupe après SAM2 les objets qui englobent
         plusieurs os.
   \item \textbf{Le résultat} : \textbf{de 23 à 75 os retrouvés} (×3,3), avec le même petit U-Net
-        que l'équipe, simplement appris sur le GT plein. Il reste : LoRA (équipe), le chiffre
-        final sur R3, et le livrable unique.
+        que l'équipe, simplement appris sur le GT plein. Adapter SAM2 avec LoRA (brique 3) a été
+        essayé sans gain. Il reste : le chiffre final sur R3 et le livrable unique.
 \end{enumerate}
 \end{tcolorbox}
 
@@ -270,6 +270,7 @@ bases ; elles sont courtes mais tout le reste s'appuie dessus.
   \item \textbf{Les huit versions}, une par page ou presque. Chaque page a toujours la même forme :
         ce qui change (en orange dans la bande du pipeline), pourquoi, comment on l'a testé,
         le résultat en trois chiffres, la même coupe avant et après, et ce qui a été essayé sans succès.
+  \item \textbf{La brique 3 (LoRA sur SAM2)} : essayée après la version 7, pas retenue.
   \item \textbf{Les briques de Nicolas} : ce qui est fait, ce qui reste.
   \item \textbf{La fiche mémo} : tous les mots en une ligne, à garder sous la main.
 \end{enumerate}
@@ -461,7 +462,8 @@ blocs, et ajouté deux blocs (la pré-fusion et la séparation 3D).
         entraîné sur la GT, en dehors de R1, R2 et R3.
   \item \textbf{SAM2} est un modèle de Meta qui sait suivre un objet dans une vidéo. On lui donne
         une boîte sur une coupe, il dessine l'objet et le \textbf{propage} sur les 8 coupes au-dessus
-        et les 8 coupes en dessous. Il n'est pas entraîné par nous (c'est la brique 3, LoRA).
+        et les 8 coupes en dessous. On garde le SAM2 d'origine : l'adapter avec LoRA (brique 3)
+        a été essayé, sans gain.
   \item \textbf{La fusion} : un même os est vu depuis plusieurs coupes clés, donc SAM2 en rend
         plusieurs copies qui se recouvrent. La fusion recolle ces copies en un seul objet 3D.
 \end{itemize}
@@ -738,11 +740,11 @@ rangée dans l'une d'elles.
      text width=34mm,font=\small}]
   \node[br,fill=fGood!14,draw=fGood!50] at (0,0) {{\Large\bfseries 1}\\[2pt]\textbf{Données d'entrée}\\[2pt]GT brut ou GT plein ?};
   \node[br,fill=fGood!14,draw=fGood!50] at (4.2,0) {{\Large\bfseries 2}\\[2pt]\textbf{Modèle des prompts}\\[2pt]U-Net de zéro ou ResNet ?};
-  \node[br,fill=fMuted!10,draw=fMuted!40] at (8.4,0) {{\Large\bfseries 3}\\[2pt]\textbf{Apprentissage de SAM2}\\[2pt]LoRA (équipe)};
+  \node[br,fill=fAmber!12,draw=fAmber!50] at (8.4,0) {{\Large\bfseries 3}\\[2pt]\textbf{Apprentissage de SAM2}\\[2pt]LoRA};
   \node[br,fill=fGood!14,draw=fGood!50] at (12.6,0) {{\Large\bfseries 4}\\[2pt]\textbf{Gestion des labels}\\[2pt]fusionner, séparer};
   \node[font=\scriptsize\bfseries,text=fGood] at (0,-1.9) {faite (version 3)};
   \node[font=\scriptsize\bfseries,text=fGood] at (4.2,-1.9) {faite (versions 2, 7)};
-  \node[font=\scriptsize\bfseries,text=fMuted] at (8.4,-1.9) {en cours, équipe};
+  \node[font=\scriptsize\bfseries,text=fAmber!85!black] at (8.4,-1.9) {faite, pas retenue (page brique 3)};
   \node[font=\scriptsize\bfseries,text=fGood] at (12.6,-1.9) {faite (versions 1, 4, 5, 6)};
 \end{tikzpicture}
 \end{center}
@@ -909,6 +911,77 @@ le réseau a déjà vu toutes les images ; il faudrait les autres urnes de Nicol
 \textbf{Gel des premières couches} : 70, pas de gain.
 \end{echec}
 
+% ----------------------------------------------------------------------
+\clearpage
+\begin{tcolorbox}[enhanced,colback=fAmber!85!black,colframe=fAmber!85!black,arc=4pt,left=10pt,right=10pt,
+    top=8pt,bottom=8pt,coltext=white]
+  {\small\bfseries BRIQUE 3\quad\textbullet\quad 14/12}\\[2pt]
+  {\LARGE\bfseries Apprendre SAM2 avec LoRA}\hfill{\Large\bfseries essayé, pas retenu}\\[2pt]
+  {\small La version 7 reste le pipeline retenu (75 os)}
+\end{tcolorbox}
+
+\textbf{L'idée.} Jusqu'ici SAM2 est utilisé tel que Meta l'a appris, sur des photos et des
+vidéos. LoRA permet de l'adapter à nos scanners en n'apprenant que de \textbf{petites matrices}
+ajoutées à certaines couches (rang 8), sans toucher à ses 80 millions de poids d'origine.
+Nicolas voulait savoir \textbf{où} les placer : on a essayé trois endroits.
+
+\begin{center}
+\begin{tikzpicture}[blk/.style={rounded corners=4pt,minimum height=12mm,align=center,font=\small\bfseries,
+     text width=30mm},arr/.style={-{Latex[length=2mm]},thick,fMuted}]
+  \node[blk,fill=fMuted!10] (img) at (0,0) {Coupe\\du scanner};
+  \node[blk,fill=fAmber!25,draw=fAmber] (enc) at (4,0) {Encodeur d'image\\{\scriptsize\color{fAmber!85!black} + LoRA : 338 000}};
+  \node[blk,fill=fMuted!10] (mem) at (8,0) {Mémoire\\(propagation)};
+  \node[blk,fill=fAmber!25,draw=fAmber] (dec) at (12,0) {Décodeur de masque\\{\scriptsize\color{fAmber!85!black} + LoRA : 47 000}};
+  \node[blk,fill=fMuted!10,text width=20mm] (box) at (12,1.9) {Boîte};
+  \node[blk,fill=sGreen!40,text width=20mm] (out) at (12,-1.9) {Masque};
+  \draw[arr] (img) -- (enc); \draw[arr] (enc) -- (mem); \draw[arr] (mem) -- (dec);
+  \draw[arr] (box) -- (dec); \draw[arr] (dec) -- (out);
+  \node[font=\scriptsize,text=fMuted,below=1mm of mem] {pas modifiée};
+\end{tikzpicture}
+\end{center}
+
+\textbf{Comment on l'a testé.} Un \textbf{plan d'expérience} de 6 essais : 3 endroits (décodeur,
+encodeur, les deux) × 2 cibles (GT plein, GT brut). Apprentissage coupe par coupe sur 2400 coupes
+hors R1, R2 et R3, avec les boîtes du U-Net retenu et des boîtes de la GT décalées ou rognées.
+Puis chaque LoRA est branché dans le pipeline complet de la version 7.
+
+\begin{center}
+\begin{tikzpicture}
+\begin{axis}[ybar,bar width=7mm,width=15.5cm,height=5.2cm,ymin=0,ymax=90,
+    symbolic x coords={o,d,e,b,db,eb,bb},xtick=data,
+    xticklabels={{\textbf{SAM2}\\\textbf{d'origine}},{Décodeur},{Encodeur},{Les deux},{Décodeur\\(GT brut)},{Encodeur\\(GT brut)},{Les deux\\(GT brut)}},
+    xticklabel style={align=center,font=\scriptsize},ylabel={os retrouvés sur 134},
+    ylabel style={font=\small,text=fMuted},yticklabel style={font=\footnotesize},
+    axis lines*=left,ymajorgrids,grid style={fMuted!15},nodes near coords,
+    nodes near coords style={font=\scriptsize\bfseries},enlarge x limits=0.08]
+  \addplot[fill=fBlue!75,draw=none] coordinates {(o,75) (d,70) (e,59) (b,72) (db,39) (eb,40) (bb,44)};
+\end{axis}
+\end{tikzpicture}
+\end{center}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{lcccc}
+\toprule
+Test & SAM2 d'origine & Décodeur & Encodeur & Les deux\\
+\midrule
+IoU coupe par coupe (validation) & 0,682 & 0,712 & 0,729 & \textbf{0,736}\\
+Pipeline complet (os /134) & \textbf{75} & 70 & 59 & 72\\
+Fusion re-réglée, meilleur des 9 réglages & \textbf{77} & 74 & & 73\\
+Plafond avec boîtes parfaites (os /134) & \textbf{112} & 108 & & 110\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{retenir}
+LoRA apprend bien coupe par coupe (IoU de 0,68 à 0,74), mais ce gain \textbf{ne passe pas la
+propagation} : en vidéo, SAM2 s'appuie sur sa mémoire, qui n'a pas été adaptée. Même avec des
+boîtes parfaites, il ne fait pas mieux (110 contre 112). Cela confirme le diagnostic du 11/12 :
+\textbf{SAM2 n'est pas le goulot}. Apprendre sur le GT brut est nettement moins bon (39 à 44),
+ce qui confirme aussi le choix du GT plein. Aller plus loin demanderait d'apprendre LoRA à travers
+la propagation : lourd, pour au mieux quelques os.
+\end{retenir}
+
 % ======================================================================
 \clearpage
 \section{Le bilan}
@@ -971,6 +1044,7 @@ Recoller selon la luminosité du scanner & pas mieux que le hasard\\
 Augmentation forte des données & 45,6~\% contre 47,7~\% de bonnes boîtes\\
 Gel des premières couches & 70 os, pas de gain\\
 Pré-entraînement sans annotation & fait baisser le score (une seule urne)\\
+LoRA sur SAM2 (brique 3) & mieux coupe par coupe, moins bien en 3D (59 à 72 os)\\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -985,7 +1059,7 @@ Brique & Ce qui a été décidé & État\\
 \midrule
 1. Données d'entrée & GT plein (fermeture rayon 3, appliquée par nous sur l'annotation) & \textcolor{fGood}{\textbf{faite}}\\
 2. Modèle des prompts & Petit U-Net appris de zéro sur le GT plein, boîtes & \textcolor{fGood}{\textbf{faite}}\\
-3. Apprentissage de SAM2 & LoRA, entraînement lancé par l'équipe sur deepeirb & \textcolor{fAmber!85!black}{\textbf{en cours}}\\
+3. Apprentissage de SAM2 & LoRA testé à 3 endroits, sur GT plein et brut : aucun gain, SAM2 d'origine gardé & \textcolor{fAmber!85!black}{\textbf{faite, pas retenue}}\\
 4. Gestion des labels & Fusion avec interdictions, pré-fusion, séparation 3D & \textcolor{fGood}{\textbf{faite}}\\
 \bottomrule
 \end{tabularx}
@@ -993,8 +1067,6 @@ Brique & Ce qui a été décidé & État\\
 
 \subsection*{Ce qui reste}
 \begin{enumerate}
-  \item \textbf{Brique 3 (LoRA)} : brancher le SAM2 de l'équipe dans le pipeline de la version 7
-        et le mesurer de la même façon.
   \item \textbf{Le chiffre sur R3} : une seule fois, quand les quatre briques seront figées.
   \item \textbf{Le livrable} : un seul code, un fichier \texttt{pixi.toml} pour installer les
         dépendances, et des instructions pour quelqu'un qui n'est pas du métier.
@@ -1047,7 +1119,7 @@ Mot & \textbf{Ce que ça veut dire}\\
 \textcolor{fBlue}{Graine} & Le tirage au hasard du départ d'un entraînement ; deux graines = deux essais.\\
 \textcolor{fBlue}{Plafond} & Le score si une étape était parfaite ; dit où il reste à gagner.\\
 \textcolor{fBlue}{Diagnostic} & Une mesure rapide d'une seule étape, sans tout relancer.\\
-\textcolor{fBlue}{LoRA} & Une façon légère d'entraîner SAM2 sur nos données (brique 3, équipe).\\
+\textcolor{fBlue}{LoRA} & Une façon légère d'entraîner SAM2 sur nos données (brique 3, essayée sans gain).\\
 \bottomrule
 \end{tabularx}
 \end{center}
