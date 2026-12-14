@@ -50,9 +50,10 @@ def kinds(pred, gt) -> np.ndarray:
 
 def export(name: str, crop: Crop, run_dir, hide_r3: bool, out):
     from .solid_volume import load as load_solid
-    region = load_region("640", crop, with_labels=not hide_r3)
+    whole = crop.shape == tuple(SHAPE)
+    region = load_region("640", crop, with_labels=not whole)
     scanner = np.stack([region.frames[k][..., 0] for k in range(crop.shape[0])])
-    if hide_r3:                                  # urne entière : GT plein précalculé
+    if whole:                                    # urne entière : GT plein précalculé
         sl = tuple(slice(*p) for p in (crop.z, crop.y, crop.x))
         gt = np.asarray(load_solid()[sl]).astype(np.uint16)
     else:                                        # région : le GT plein de l'évaluation
@@ -83,9 +84,10 @@ def export(name: str, crop: Crop, run_dir, hide_r3: bool, out):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--region", choices=["R1", "R2"])
+    parser.add_argument("--region", choices=["R1", "R2", "R3"])
     parser.add_argument("--full", action="store_true", help="urne entière (R3 masquée)")
     parser.add_argument("--run", default="unet_p8_box_cl10_b2_unet")
+    parser.add_argument("--montrer-r3", action="store_true", help="urne entière sans masquer R3")
     args = parser.parse_args(argv)
     if args.full:
         name, crop = "FULL640", Crop(*[(0, s) for s in SHAPE])
@@ -93,7 +95,7 @@ def main(argv=None):
         name, crop = args.region, REGIONS[args.region]
     else:
         parser.error("--region ou --full")
-    export(name, crop, OUT_ROOT / name / args.run, args.full,
+    export(name, crop, OUT_ROOT / name / args.run, args.full and not args.montrer_r3,
            ROOT / "runs" / "vue" / (name if not args.full else "urne"))
 
 

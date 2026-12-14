@@ -38,14 +38,17 @@ def same_ids(pred: np.ndarray, gt: np.ndarray) -> np.ndarray:
     return lut[pred].astype(np.uint32)
 
 
-def main(folder: str, out: str, rates: list[int], preds: list[str]) -> None:
+def main(folder: str, out: str, rates: list[int], preds: list[str], gt_col=True,
+         titles=None) -> None:
     import napari
     from qtpy.QtWidgets import QApplication
     root, out = Path(folder), Path(out)
     info = json.loads((root / "info.json").read_text())
     scanner = np.load(root / "scanner.npy")
     gt = np.load(root / "gt_plein.npy")
-    panels = [("GT plein", gt)] + [(Path(p).stem, same_ids(np.load(root / p), gt)) for p in preds]
+    names = titles or [Path(p).stem for p in preds]
+    panels = ([("GT plein", gt)] if gt_col else []) + [
+        (n, same_ids(np.load(root / p), gt)) for n, p in zip(names, preds)]
     viewer = napari.Viewer(title=f"FUNERIA : {info['nom']}")
     viewer.window.resize(800 * len(panels), 900)
     for name, lab in reversed(panels):           # la grille se remplit depuis le haut de la liste
@@ -86,5 +89,8 @@ if __name__ == "__main__":
     parser.add_argument("--fps", nargs="+", type=int, default=[10])
     parser.add_argument("--pred", nargs="+", default=["pipeline.npy"],
                         help="prédictions du dossier, une colonne chacune après le GT")
+    parser.add_argument("--titres", nargs="+", help="titre de chaque colonne de prédiction")
+    parser.add_argument("--sans-gt", action="store_true",
+                        help="pas de colonne GT (il sert seulement à accorder les couleurs)")
     a = parser.parse_args()
-    main(a.dossier, a.sortie, a.fps, a.pred)
+    main(a.dossier, a.sortie, a.fps, a.pred, not a.sans_gt, a.titres)
