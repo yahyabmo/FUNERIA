@@ -1,7 +1,7 @@
 \section*{Résumé}
 \addcontentsline{toc}{section}{Résumé}
 
-L'urne funéraire SP141 a été numérisée par micro-tomographie. Le volume obtenu contient des centaines de fragments d'os mêlés au sédiment. Les séparer à la main, coupe après coupe, demande des semaines. Le projet FUNERIA cherche à produire automatiquement un étiquetage où chaque os porte sa propre identité, et la garde d'une coupe à l'autre, de façon à reconstruire des os cohérents en trois dimensions.
+L'urne funéraire SP141 a été numérisée par micro-tomographie. Le volume obtenu contient des os mêlés au sédiment et à la paroi de l'urne. Le projet FUNERIA cherche à produire automatiquement un étiquetage où chaque os porte sa propre identité, et la garde d'une coupe à l'autre, de façon à reconstruire des os cohérents en trois dimensions.
 
 Nous avons construit un pipeline en deux temps. Un petit U-Net 2,5D, entraîné sur une vérité terrain pleine, repère les os sur des coupes clés et en déduit des boîtes. Ces boîtes servent d'invites à SAM2, qui propage chaque os dans l'épaisseur du volume. Une gestion des labels (fusion sous contraintes, séparation 3D guidée par un second U-Net qui prédit les frontières entre os, raccord en Z) assemble ensuite les morceaux en objets 3D.
 
@@ -13,4 +13,4 @@ Sur les régions d'essai, le pipeline final retrouve 80 gros os sur 134, contre 
 \caption*{Une même coupe de l'urne : version de l'équipe (à gauche) et version finale (à droite). Chaque couleur est un os.}
 \end{figure}
 
-\textbf{Mots-clés :} micro-tomographie, archéo-anthropologie, segmentation d'instances, U-Net, SAM2, cohérence 3D, gestion des labels.
+\textbf{Mots-clés :} micro-tomographie, urne funéraire, segmentation d'instances, U-Net, SAM2, cohérence 3D, gestion des labels.

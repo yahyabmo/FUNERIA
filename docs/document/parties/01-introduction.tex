@@ -1,6 +1,6 @@
 \section{Introduction}
 
-L'urne funéraire SP141 contient des restes osseux pris dans du sédiment. Pour l'étudier sans la vider, elle a été numérisée par micro-tomographie à rayons X. Le volume obtenu montre chaque fragment d'os, mais pas encore sous une forme exploitable : pour compter les os, les mesurer ou les identifier, il faut savoir quels voxels appartiennent à quel os. Cet étiquetage, fait à la main coupe par coupe, demande un temps considérable, et c'est ce travail que le projet cherche à automatiser.
+L'urne funéraire SP141 a été numérisée par micro-tomographie. Le volume obtenu montre des os mêlés au sédiment et à la paroi de l'urne. Pour exploiter ce volume, il faut savoir quels voxels appartiennent à quel os. L'urne a été annotée ainsi, os par os ; le projet cherche à produire cet étiquetage automatiquement.
 
 Le résultat attendu n'est pas seulement une image où l'os se distingue du sédiment. Chaque os doit recevoir sa propre étiquette et la garder sur toute sa hauteur. En faisant défiler les coupes, comme les images d'une vidéo, un même os doit garder la même couleur ; empilées, ses sections doivent former un objet 3D cohérent, qui ne se confond pas avec ses voisins. La question qui a guidé le projet est donc la suivante. \textbf{Comment obtenir automatiquement, à partir du scan d'une urne, un os par objet et un objet par os, cohérent d'une coupe à l'autre ?}
 

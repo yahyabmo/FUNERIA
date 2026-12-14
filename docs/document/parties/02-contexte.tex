@@ -2,13 +2,13 @@
 
 \subsection{L'urne SP141 et son scan}
 
-Le scan de l'urne mesure 1707 $\times$ 1722 $\times$ 1816 voxels. Pour que les calculs restent raisonnables, il est ramené à une grille de $640^3$ voxels, sur laquelle tout le travail est mené. Une coupe de cette grille montre des os de tailles très variées, souvent fragmentés, serrés les uns contre les autres et en contact sur de longues surfaces. Beaucoup sont spongieux : leur intérieur est fait de travées fines séparées de cavités. Leur densité est proche de celle de certaines parties du sédiment, si bien que le contraste seul ne suffit pas à les isoler.
+Le scan de l'urne mesure 1707 $\times$ 1722 $\times$ 1816 voxels. Il est ramené à une grille de $640^3$ voxels, sur laquelle tout le travail est mené. Une coupe de cette grille montre des os de tailles variées, souvent en contact les uns avec les autres. Beaucoup sont spongieux : leur intérieur est fait de travées séparées de cavités.
 
-Deux difficultés en découlent. La première est de repérer chaque os comme un tout, et non comme une poussière de travées. La seconde, plus forte, est de séparer deux os qui se touchent : sur une coupe, rien ne marque nettement la limite entre eux.
+Deux difficultés en découlent. La première est de repérer chaque os comme un tout, et non comme un ensemble de travées. La seconde est de séparer deux os qui se touchent. Les mesures de la brique 4 montrent que c'est la plus importante, et que l'intensité du scanner au contact ne permet pas de la résoudre.
 
 \subsection{Les annotations}
 
-L'urne entière a été annotée os par os. Cette annotation, que nous appelons \textbf{vérité terrain brute}, décrit les os spongieux avec toutes leurs cavités. Elle est exacte, mais ne correspond pas à ce qu'attend un utilisateur, qui veut l'os entier et non ses travées une à une.
+L'urne entière a été annotée os par os. Cette annotation, que nous appelons \textbf{vérité terrain brute}, décrit les os spongieux avec toutes leurs cavités. Pour nos mesures, on veut l'os entier et non ses travées une à une.
 
 Nous en avons dérivé une \textbf{vérité terrain pleine}. Pour chaque os pris séparément, et sur chaque coupe, on applique une fermeture morphologique de rayon 3, puis on remplit les trous. L'opération ne remplit que l'intérieur de chaque os : deux os distincts ne fusionnent jamais. Sauf mention contraire, tous les chiffres de ce document sont comptés contre la vérité terrain pleine. Le scanner donné en entrée au pipeline reste brut : la fermeture ne touche que la cible d'apprentissage, et un utilisateur n'aura pas à préparer ses données.
 

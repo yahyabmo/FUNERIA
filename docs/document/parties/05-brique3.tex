@@ -1,6 +1,6 @@
 \section{Brique 3 : adapter SAM2 par LoRA}
 
-SAM2 a été entraîné sur des images et des vidéos naturelles, pas sur des scans d'os. Il était naturel de se demander si l'adapter à nos données améliorerait ses masques. Nous avons utilisé LoRA, qui ajoute à certaines couches linéaires deux petites matrices de rang 8, apprises, tandis que les 80 millions de poids de SAM2.1 b+ restent figés. La mémoire, qui sert à la propagation d'une coupe à l'autre, n'est pas modifiée. Trois emplacements ont été comparés : le décodeur de masque, l'encodeur d'image, et les deux.
+La question était de savoir si adapter SAM2 à nos données améliorerait ses masques. Nous avons utilisé LoRA, qui ajoute à certaines couches linéaires deux petites matrices de rang 8, apprises, tandis que les 80 millions de poids de SAM2.1 b+ restent figés. La mémoire, qui sert à la propagation d'une coupe à l'autre, n'est pas modifiée. Trois emplacements ont été comparés : le décodeur de masque, l'encodeur d'image, et les deux.
 
 \begin{figure}[H]
 \centering
