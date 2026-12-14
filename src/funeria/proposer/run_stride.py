@@ -74,6 +74,10 @@ def run_region(args, name, crop, backend, log, progress=None) -> list[str]:
             if scored:
                 reference = unet_instances(full, args.fg_threshold, args.core_threshold)
             core3d = full[1:] if split is not None else None
+            if split is not None and getattr(args, "unet_frontiere", None):   # v8 : 2e U-Net
+                f_model = unet.load(args.unet_frontiere, args.device)
+                core3d = np.stack([full[1], unet.predict_region(f_model, volumes()[0], crop,
+                                                                device=args.device)[2]])
             del full
         t0 = time.time()
         prob = unet.predict_region(model, volumes()[0], crop, device=args.device,
@@ -148,25 +152,21 @@ def main(argv=None):
     parser.add_argument("--step", type=int, default=8, help="pas P : le U-Net segmente 1 coupe sur P")
     parser.add_argument("--prompt", choices=PROMPTS, default="box",
                         help="prompt SAM2 posé sur chaque instance U-Net (point : masques géants)")
-    parser.add_argument("--reach", type=int, help="coupes propagées de part et d'autre d'une "
-                                                  "coupe clé (défaut : P)")
+    parser.add_argument("--reach", type=int, help="coupes propagées autour d'une coupe clé (déf. : P)")
     parser.add_argument("--merge-iou", type=float, default=0.5,
                         help="fusionne deux objets SAM2 dont l'IoU est >= ce seuil (> 1 : désactivé)")
     parser.add_argument("--merge-contain", type=float, default=0.8,
                         help="fusionne si cette part du plus petit est dans l'autre (> 1 : désactivé)")
-    parser.add_argument("--merge-contact", type=float, default=0.15,
-                        help="fusionne deux fragments voisins d'une coupe clé si le cœur moyen du "
-                             "U-Net sur leur frontière est >= ce seuil (0 : tout voisin ; "
-                             "> 1 : désactivé)")
-    parser.add_argument("--cannot-gap", type=float,
-                        help="interdit de réunir deux instances d'une même coupe clé non reliées "
-                             "par le contact et écartées d'au moins ce nombre de pixels "
-                             "(cannot-link ; absent : désactivé)")
+    parser.add_argument("--merge-contact", type=float, default=0.15, help="fusionne deux fragments "
+                        "voisins d'une coupe clé si le cœur sur leur frontière >= seuil (> 1 : non)")
+    parser.add_argument("--cannot-gap", type=float, help="interdit de réunir deux instances d'une "
+                        "coupe clé sans contact, écartées d'au moins ce nombre de pixels")
     parser.add_argument("--pre-merge", type=float, help="fusion hiérarchique relative des "
                         "instances de chaque coupe clé avant SAM2 (seuil ; absent : aucune)")
     parser.add_argument("--split", type=float, help="séparation 3D des objets après fusion "
                         "(seuil du cœur U-Net, cf. split3d ; absent : aucune)")
-    parser.add_argument("--frontiere", type=float, help="séparation 3D aussi par la frontière apprise")
+    parser.add_argument("--frontiere", type=float, help="séparation 3D aussi par la frontière")
+    parser.add_argument("--unet-frontiere", help="U-Net à frontière (--frontiere), sinon --unet")
     parser.add_argument("--save-tracks", action="store_true",
                         help="garde les morceaux SAM2 (tracks.pkl) pour rejouer la fusion (refusion)")
     parser.add_argument("--tag", help="suffixe du dossier de sortie (ex. : nom du U-Net utilisé)")
@@ -174,8 +174,8 @@ def main(argv=None):
     parser.add_argument("--fg-threshold", type=float, default=0.5)
     parser.add_argument("--core-threshold", type=float, default=0.4,
                         help="seuil du canal cœur ; plus bas = plus d'os trouvés, plus de fragments")
-    parser.add_argument("--min-seed", type=int, default=10, help="pixels minimum d'un cœur")
-    parser.add_argument("--min-area", type=int, default=50, help="pixels minimum d'une instance")
+    parser.add_argument("--min-seed", type=int, default=10)        # pixels minimum d'un cœur
+    parser.add_argument("--min-area", type=int, default=50)        # pixels min. d'une instance
     parser.add_argument("--group-size", type=int, default=24, help="objets SAM2 par propagation")
     parser.add_argument("--unet-batch", type=int, default=8, help="plans U-Net traités simultanément")
     parser.add_argument("--lora", help="matrices LoRA de SAM2 (proposer.sam2_lora, brique 3)")
