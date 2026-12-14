@@ -225,3 +225,12 @@ Ordre : protocole, puis A, B, C, D. Chaque option est mesurée contre la même r
   - Le gain coupe par coupe ne passe pas la propagation (mémoire de SAM2 non adaptée). SAM2
     n'est pas le goulot. LoRA « vidéo » possible mais lourd pour un gain plafonné.
   - Le LoRA « déjà lancé » évoqué en réunion n'existait pas (c'était l'entraînement du ResNet).
+- 14/12 : **brique 5 (cohérence 3D)**, plan dans `docs/brique5_plan_coherence_3d.md`. Étape 0,
+  tableau de bord `coherence3d.py` (R1 + R2, 134 gros os) :
+
+  | Variante | Os 3D propres | Os retrouvés | Changements d'identité | VOI split | VOI merge |
+  | --- | --- | --- | --- | --- | --- |
+  | **v7** | **41** | 75 | 124 (54 os) | 1,07 | 1,09 |
+  | Identité parfaite (oracle) | 55 | 85 | 67 | 0,71 | 1,10 |
+  | Séparation parfaite (oracle) | 57 | 85 | 122 | 1,07 | 0,96 |
+  | Les deux (oracle) | 81 | 98 | 43 | 0,67 | 0,97 |
