@@ -177,6 +177,7 @@ def main(argv=None):
     parser.add_argument("--min-area", type=int, default=50, help="pixels minimum d'une instance")
     parser.add_argument("--group-size", type=int, default=24, help="objets SAM2 par propagation")
     parser.add_argument("--unet-batch", type=int, default=8, help="plans U-Net traités simultanément")
+    parser.add_argument("--lora", help="matrices LoRA de SAM2 (proposer.sam2_lora, brique 3)")
     parser.add_argument("--checkpoint", default=str(ROOT / "checkpoints/sam2.1_hiera_base_plus.pt"))
     parser.add_argument("--model-config", default="configs/sam2.1/sam2.1_hiera_b+.yaml")
     parser.add_argument("--device", default="cuda")
@@ -200,7 +201,7 @@ def main(argv=None):
     folder = OUT_ROOT / name / run_name(args)
     with measured_run(folder, vars(args)) as progress:
         progress({"phase": "loading"})
-        backend = load_backend(args.checkpoint, args.model_config, args.device)
+        backend = load_backend(args.checkpoint, args.model_config, args.device, args.lora)
         try:
             progress({"phase": "unet"})
             run_region(args, name, crop, backend, log, progress)

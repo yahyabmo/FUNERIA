@@ -38,11 +38,16 @@ class Clip:
         return self.frames[self.start + index]
 
 
-def load_backend(checkpoint: str, model_config: str, device: str = "cuda"):
+def load_backend(checkpoint: str, model_config: str, device: str = "cuda", lora=None):
     from ..backends.sam2_backend import Sam2Backend
     # Mêmes réglages que les campagnes zeroshot640 (fp32, attention mémoire « math »).
-    return Sam2Backend(checkpoint, model_config, device=device, precision="float32",
-                       offload_state=True, memory_attention_kernel="math")
+    backend = Sam2Backend(checkpoint, model_config, device=device, precision="float32",
+                          offload_state=True, memory_attention_kernel="math")
+    if lora:                                    # brique 3 : LoRA (proposer.sam2_lora)
+        from ..proposer.sam2_lora import load_lora
+        load_lora(backend.predictor, lora)
+        backend.info["lora"] = str(lora)
+    return backend
 
 
 def segment(backend, frames, objects: dict[int, ObjectPrompt], z: int, before: int, after: int):
