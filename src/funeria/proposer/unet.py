@@ -64,18 +64,20 @@ class PretrainedUNet(nn.Module):
         return self.net((x - self.mean) / self.std)
 
 
-def build(arch="unet", weights="imagenet", context=1) -> nn.Module:
-    """`context` : coupes voisines de part et d'autre (entrée de 2 * context + 1 canaux)."""
+def build(arch="unet", weights="imagenet", context=1, cout=2) -> nn.Module:
+    """`context` : coupes voisines de part et d'autre (entrée de 2 * context + 1 canaux).
+    `cout` : 2 (os, cœur) ou 3 (os, cœur, frontière entre os)."""
     cin = 2 * context + 1
-    model = UNet(cin) if arch == "unet" else PretrainedUNet(
-        arch, None if weights in (None, "none") else weights, cin=cin)
-    model.context = context
+    model = UNet(cin, cout) if arch == "unet" else PretrainedUNet(
+        arch, None if weights in (None, "none") else weights, cout=cout, cin=cin)
+    model.context, model.cout = context, cout
     return model
 
 
 def loss_fn(logits, tgt, valid):
     bce = F.binary_cross_entropy_with_logits(logits, tgt, reduction="none")
-    weight = valid * torch.tensor([1.0, 2.0], device=logits.device)[None, :, None, None]
+    weight = valid * torch.tensor([1.0, 2.0, 4.0][:logits.shape[1]],
+                                  device=logits.device)[None, :, None, None]
     bce = (bce * weight).sum() / weight.sum().clamp(min=1)
     prob = torch.sigmoid(logits[:, 0:1]) * valid
     inter = (prob * tgt[:, 0:1]).sum()
@@ -95,7 +97,7 @@ def predict_region(model, image, crop, context=32, device="cuda", batch=8, zs=No
     zs = list(range(*crop.z)) if zs is None else list(zs)
     c = getattr(model, "context", 1)
     offsets = range(-c, c + 1)
-    out = np.zeros((2, len(zs), *crop.shape[1:]), np.float32)
+    out = np.zeros((getattr(model, "cout", 2), len(zs), *crop.shape[1:]), np.float32)
     model.eval()
     for start in range(0, len(zs), batch):
         chunk = zs[start:start + batch]
@@ -115,23 +117,25 @@ def load(path, device="cuda") -> nn.Module:
     from pathlib import Path
     meta_path = Path(path).with_suffix(".json")
     meta = json.loads(meta_path.read_text()) if meta_path.exists() else {}
-    model = build(meta.get("arch", "unet"), "none", meta.get("context", 1)).to(device)
+    model = build(meta.get("arch", "unet"), "none", meta.get("context", 1),
+                  meta.get("cout", 2)).to(device)
     model.load_state_dict(torch.load(path, map_location=device))
     return model.eval()
 
 
 def train(steps=8000, batch=12, patch=256, lr=1e-3, device="cuda", seed=0, arch="unet",
-          weights="imagenet", name=None, target="brut", context=1, aug="leger", init=None, freeze=0):
+          weights="imagenet", name=None, target="brut", context=1, aug="leger", init=None, freeze=0,
+          frontiere=False):
     torch.manual_seed(seed)
     out = OUT_ROOT / "models"
     out.mkdir(parents=True, exist_ok=True)
     _, labels = volumes()
     zs = training_slices(labels)
     val_z = {z for z in zs if (z // 16) % 10 == 3}       # blocs de 16 coupes tenus à part
-    train_s = Sampler([z for z in zs if z not in val_z], patch, seed, target, context, aug)
-    val_s = Sampler(sorted(val_z), patch, seed + 1, target, context)
+    train_s = Sampler([z for z in zs if z not in val_z], patch, seed, target, context, aug, frontiere)
+    val_s = Sampler(sorted(val_z), patch, seed + 1, target, context, frontiere=frontiere)
     val = [val_s.batch(batch) for _ in range(8)]
-    model = build(arch, weights, context).to(device)
+    model = build(arch, weights, context, 3 if frontiere else 2).to(device)
     from .unet_ssl import freeze_encoder, load_init
     if init:                                      # pré-entraînement auto-supervisé (unet_ssl)
         print("Poids initiaux :", init, load_init(model, init), "tenseurs", flush=True)
@@ -139,7 +143,7 @@ def train(steps=8000, batch=12, patch=256, lr=1e-3, device="cuda", seed=0, arch=
     name = name or ("unet" if arch == "unet" else f"unet_{arch}_{weights or 'none'}")
     if target == "plein" and "_plein" not in name:
         name += "_plein"
-    for flag, suffix in ((aug == "fort", "_aug"), (init, "_ssl"), (freeze, f"_gel{freeze}")):
+    for flag, suffix in ((aug == "fort", "_aug"), (init, "_ssl"), (freeze, f"_gel{freeze}"), (frontiere, "_front")):
         name += suffix if flag and suffix not in name else ""
     if seed and not name.endswith(f"_s{seed}"):
         name += f"_s{seed}"
@@ -181,6 +185,7 @@ def train(steps=8000, batch=12, patch=256, lr=1e-3, device="cuda", seed=0, arch=
             "steps": steps, "batch": batch, "patch": patch, "lr": lr, "arch": arch, "seed": seed,
             "encoder_weights": None if arch == "unet" else weights, "target": target, "context": context,
             "aug": aug, "init": str(init) if init else None, "freeze": freeze,
+            "cout": 3 if frontiere else 2,
             "log": log,
             "note": "R1-R3 + marge 16 exclues de la perte ; val = blocs Z (z//16 % 10 == 3)."}
     (out / f"{name}.json").write_text(json.dumps(meta, indent=1))
@@ -204,7 +209,8 @@ if __name__ == "__main__":
                         help="fort : rotation quelconque, gamma, gain, bruit (sans élastique)")
     parser.add_argument("--init", help="poids auto-supervisés (unet_ssl) pour l'encodeur-décodeur")
     parser.add_argument("--freeze", type=int, default=0, help="étages de l'encodeur gelés")
+    parser.add_argument("--frontiere", action="store_true", help="3e sortie : frontière entre os")
     args = parser.parse_args()
     train(args.steps, args.batch, lr=args.lr, arch=args.arch, weights=args.encoder_weights,
           name=args.name, seed=args.seed, target=args.target, context=args.context,
-          aug=args.aug, init=args.init, freeze=args.freeze)
+          aug=args.aug, init=args.init, freeze=args.freeze, frontiere=args.frontiere)

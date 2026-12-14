@@ -2,13 +2,14 @@
 from __future__ import annotations
 import numpy as np
 import torch
-from .common import SHAPE, core_map, train_mask_2d, volumes
+from scipy import ndimage
+from .common import SHAPE, contact_map, core_map, train_mask_2d, volumes
 
 
 class Sampler:
     """Volume normalisé en uint8 en RAM ; patchs 2.5D tirés hors zones de test."""
-    def __init__(self, zs, patch, seed=0, target="brut", context=1, aug="leger"):
-        self.context, self.aug = context, aug
+    def __init__(self, zs, patch, seed=0, target="brut", context=1, aug="leger", frontiere=False):
+        self.context, self.aug, self.frontiere = context, aug, frontiere
         image, labels = volumes()
         if target == "plein":                       # os trabéculaires bouchés (solid_volume)
             from .solid_volume import load as load_solid
@@ -35,7 +36,11 @@ class Sampler:
                 break
         zs = [min(max(z + d, 0), SHAPE[0] - 1) for d in range(-self.context, self.context + 1)]
         img = self.image[zs, y:y + p, x:x + p].astype(np.float32) / 255
-        tgt = np.stack([lab > 0, core_map(lab)]).astype(np.float32)
+        maps = [lab > 0, core_map(lab)]
+        if self.frontiere:                          # 3e sortie : frontière 3D entre deux os
+            near = [self.labels[min(max(z + d, 0), SHAPE[0] - 1), y:y + p, x:x + p] for d in (-1, 1)]
+            maps.append(frontier(lab, near))
+        tgt = np.stack(maps).astype(np.float32)
         k, flip = int(self.rng.integers(4)), bool(self.rng.integers(2))
         arrays = [np.rot90(a, k, axes=(-2, -1)) for a in (img, tgt, valid[None].astype(np.float32))]
         if flip:
@@ -64,3 +69,12 @@ def strong(img, tgt, valid, rng):
     img = img * rng.uniform(0.75, 1.25) + rng.normal(0, 0.05)
     img = img + rng.normal(0, rng.uniform(0, 0.06), img.shape)
     return img.astype(np.float32), np.ascontiguousarray(tgt), np.ascontiguousarray(valid)
+
+
+def frontier(lab, near) -> np.ndarray:
+    """Voxels d'un os qui touchent un autre os, dans la coupe ou dans une coupe voisine (z±1),
+    élargis d'un pixel dans la coupe : la frontière 3D entre deux os."""
+    touch = contact_map(lab)
+    for other in near:
+        touch |= (lab > 0) & (other > 0) & (lab != other)
+    return ndimage.binary_dilation(touch, iterations=1) & (lab > 0)
