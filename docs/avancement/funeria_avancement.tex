@@ -81,10 +81,8 @@
   \end{tikzpicture}\end{center}}
 
 \newcommand{\legende}{%
-  {\footnotesize\color{fMuted}
-  \tikz\fill[sGreen,rounded corners=1pt](0,0) rectangle (3mm,3mm); os retrouvé\quad
-  \tikz\fill[sRed,rounded corners=1pt](0,0) rectangle (3mm,3mm); objet mélangeant plusieurs os\quad
-  \tikz\fill[sGrey,rounded corners=1pt](0,0) rectangle (3mm,3mm); autre objet}}
+  {\footnotesize\color{fMuted} Une couleur par objet. Un os retrouvé (IoU 3D $\geq$ 0,5) a la même
+  couleur que dans le GT plein ; un objet qui couvre plusieurs os n'a qu'une couleur.}}
 
 \begin{document}
 
@@ -222,7 +220,7 @@ disponibles ; sauf mention contraire, les chiffres de ce document sont comptés 
   \node[im] (c) at (10.6,0) {\includegraphics[width=46mm]{pipe_coeur.png}};
   \node[im] (d) at (0,-6.1) {\includegraphics[width=46mm]{pipe_instances.png}};
   \node[im] (e) at (5.3,-6.1) {\includegraphics[width=46mm]{pipe_boites.png}};
-  \node[im] (f) at (10.6,-6.1) {\includegraphics[width=46mm]{v7.png}};
+  \node[im] (f) at (10.6,-6.1) {\includegraphics[width=46mm]{v7_os.png}};
   \foreach \n/\k in {a/1,b/2,c/3,d/4,e/5,f/6}{\node[num] at ($(\n.north west)+(0.35,-0.35)$) {\k};}
   \node[ct,below=1mm of a] {Coupe clé (une coupe sur 8)};
   \node[ct,below=1mm of b] {U-Net : probabilité d'os};
@@ -297,8 +295,9 @@ de boîtes correctes passe de 8~\% à 48~\%, et le pipeline complet de 35 à 47 
 
 \begin{figure}[H]
 \centering
-\begin{minipage}{0.27\linewidth}\centering{\small\bfseries\color{fMuted} U-Net appris sur le GT brut}\\[2pt]\includegraphics[width=\linewidth]{v2.png}\end{minipage}\hspace{0.04\linewidth}
-\begin{minipage}{0.27\linewidth}\centering{\small\bfseries\color{fBlue} U-Net appris sur le GT plein}\\[2pt]\includegraphics[width=\linewidth]{v3.png}\end{minipage}\\[3pt]
+\begin{minipage}{0.27\linewidth}\centering{\small\bfseries\color{fMuted} GT plein}\\[2pt]\includegraphics[width=\linewidth]{gt_plein.png}\end{minipage}\hspace{0.03\linewidth}
+\begin{minipage}{0.27\linewidth}\centering{\small\bfseries\color{fMuted} U-Net appris sur le GT brut}\\[2pt]\includegraphics[width=\linewidth]{v2_os.png}\end{minipage}\hspace{0.03\linewidth}
+\begin{minipage}{0.27\linewidth}\centering{\small\bfseries\color{fBlue} U-Net appris sur le GT plein}\\[2pt]\includegraphics[width=\linewidth]{v3_os.png}\end{minipage}\\[3pt]
 \legende
 \caption{Même coupe de test, même fusion : seul le GT d'apprentissage du U-Net change (35 puis 47 os sur R1 + R2).}
 \end{figure}
@@ -427,9 +426,10 @@ pour tout seuil de cœur entre 0,2 et 0,5. Ajoutée à la pré-fusion : \textbf{
 
 \begin{figure}[H]
 \centering
-\begin{minipage}{0.3\linewidth}\centering{\small\bfseries\color{fMuted} Fusion re-réglée (54)}\\[2pt]\includegraphics[width=\linewidth]{v4.png}\end{minipage}\hfill
-\begin{minipage}{0.3\linewidth}\centering{\small\bfseries\color{fMuted} + pré-fusion (60)}\\[2pt]\includegraphics[width=\linewidth]{v5.png}\end{minipage}\hfill
-\begin{minipage}{0.3\linewidth}\centering{\small\bfseries\color{fBlue} + séparation 3D (69)}\\[2pt]\includegraphics[width=\linewidth]{v6.png}\end{minipage}\\[3pt]
+\begin{minipage}{0.235\linewidth}\centering{\small\bfseries\color{fMuted} GT plein}\\[2pt]\includegraphics[width=\linewidth]{gt_plein.png}\end{minipage}\hfill
+\begin{minipage}{0.235\linewidth}\centering{\small\bfseries\color{fMuted} Fusion re-réglée (54)}\\[2pt]\includegraphics[width=\linewidth]{v4_os.png}\end{minipage}\hfill
+\begin{minipage}{0.235\linewidth}\centering{\small\bfseries\color{fMuted} + pré-fusion (60)}\\[2pt]\includegraphics[width=\linewidth]{v5_os.png}\end{minipage}\hfill
+\begin{minipage}{0.235\linewidth}\centering{\small\bfseries\color{fBlue} + séparation 3D (69)}\\[2pt]\includegraphics[width=\linewidth]{v6_os.png}\end{minipage}\\[3pt]
 \legende
 \caption{Même coupe de test de R1 aux trois étapes de la brique 4 (os retrouvés sur R1 + R2 entre parenthèses).}
 \end{figure}
@@ -520,10 +520,10 @@ atteint déjà 112 os sur 134 quand les boîtes sont bonnes.
 \begin{figure}[H]
 \centering
 \begin{minipage}{0.3\linewidth}\centering{\small\bfseries\color{fMuted} GT plein}\\[2pt]\includegraphics[width=\linewidth]{gt_plein.png}\end{minipage}\hfill
-\begin{minipage}{0.3\linewidth}\centering{\small\bfseries\color{fMuted} Pipeline de départ}\\[2pt]\includegraphics[width=\linewidth]{v0.png}\end{minipage}\hfill
-\begin{minipage}{0.3\linewidth}\centering{\small\bfseries\color{fBlue} Pipeline retenu}\\[2pt]\includegraphics[width=\linewidth]{v7.png}\end{minipage}\\[3pt]
+\begin{minipage}{0.3\linewidth}\centering{\small\bfseries\color{fMuted} Pipeline de départ}\\[2pt]\includegraphics[width=\linewidth]{v0_os.png}\end{minipage}\hfill
+\begin{minipage}{0.3\linewidth}\centering{\small\bfseries\color{fBlue} Pipeline retenu}\\[2pt]\includegraphics[width=\linewidth]{v7_os.png}\end{minipage}\\[3pt]
 \legende
-\caption{Coupe de test de R1. Le pipeline de départ colle de longues chaînes d'os ; le pipeline retenu en isole davantage, mais des objets débordent encore sur leurs voisins.}
+\caption{Coupe de test de R1. Dans le pipeline de départ, de longues chaînes d'os différents ne forment qu'un objet (une seule couleur) ; dans le pipeline retenu, la plupart des os retrouvés ont leur propre objet, mais certains débordent encore sur leurs voisins.}
 \end{figure}
 
 \textbf{Les plus gros gains} viennent du GT plein (+12 os), de la séparation 3D (+9) et de la

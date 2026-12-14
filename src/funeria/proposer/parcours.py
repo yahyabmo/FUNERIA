@@ -14,7 +14,7 @@ import numpy as np
 from ..interactive.volumes import REGIONS, load_region
 from . import unet
 from .common import OUT_ROOT, volumes
-from .evaluate import evaluate, solid_labels
+from .evaluate import evaluate, overlaps, solid_labels
 from .figures import colorize
 from .figures_bilan import fuse
 from .figures_option_a import paint, status
@@ -35,6 +35,22 @@ VERSIONS = [
     ("v7", "unet_p8_box_cl10_b2_unet_tracks", (10.0, 0.3, None), "unet_plein"),
 ]
 TEST_Z, KEY_Z = 296, 292          # coupe de test (hors coupes clés) et coupe clé, R1
+
+
+def same_colors(pred, gt) -> np.ndarray:
+    """IDs pour une image « un os, une couleur » : un objet qui retrouve un os (IoU 3D >= 0,5)
+    prend l'ID de cet os, donc sa couleur dans l'image du GT ; les autres, des IDs au-delà."""
+    p_ids, g_ids, _, iou, p_size, _ = overlaps(pred, gt)
+    lut = np.zeros(int(pred.max()) + 1, np.int64)
+    top = int(gt.max())
+    for p, g, v in zip(p_ids, g_ids, iou):
+        if v >= 0.5:
+            lut[int(p)] = int(g)
+    for p in sorted(int(q) for q in p_size):
+        if not lut[p]:
+            top += 1
+            lut[p] = top
+    return lut
 
 
 def save(path, rgb, scale=3):
@@ -81,7 +97,7 @@ def main():
             print(name, key, row[name], flush=True)
             if name == "R1":
                 zl = TEST_Z - crop.z[0]
-                preds_r1[key] = (pred[zl].copy(), kinds)
+                preds_r1[key] = (pred[zl].copy(), kinds, same_colors(pred, solid)[pred[zl]])
         if name == "R1":
             zl, kl = TEST_Z - crop.z[0], KEY_Z - crop.z[0]
             gray = np.clip(np.asarray(image[zl], np.float32) / 235.0, 0, 1)
@@ -89,8 +105,10 @@ def main():
             for tag, lab in (("gt_brut", gt[zl]), ("gt_plein", solid[zl])):
                 save(out / f"{tag}.png", over(gray, np.concatenate(
                     [colorize(lab), (lab > 0)[..., None] * 0.6], -1)))
-            for key, (p2d, kinds) in preds_r1.items():
+            for key, (p2d, kinds, ids) in preds_r1.items():
                 save(out / f"{key}.png", over(gray, paint(p2d, kinds)))
+                save(out / f"{key}_os.png", over(gray, np.concatenate(
+                    [colorize(ids), (ids > 0)[..., None] * 0.6], -1)))
             pipeline_images(out, image, crop, kl, preds_r1)
     (out / "parcours.json").write_text(json.dumps(data, indent=1))
     for key in data:
