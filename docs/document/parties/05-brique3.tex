@@ -2,7 +2,7 @@
 
 La question était de savoir si adapter SAM2 à nos données améliorerait ses masques. Nous avons utilisé LoRA, qui ajoute à certaines couches linéaires deux petites matrices de rang 8, apprises, tandis que les 80 millions de poids de SAM2.1 b+ restent figés. La mémoire, qui sert à la propagation d'une coupe à l'autre, n'est pas modifiée. Trois emplacements ont été comparés : le décodeur de masque, l'encodeur d'image, et les deux.
 
-\begin{figure}[H]
+\begin{figure}[H]\sffamily
 \centering
 \begin{tikzpicture}[blk/.style={rounded corners=3pt,minimum height=12mm,align=center,font=\small\bfseries,
      text width=29mm},arr/.style={-{Latex[length=2mm]},thick,midgray}]

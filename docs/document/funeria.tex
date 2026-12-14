@@ -1,8 +1,9 @@
 \documentclass[11pt,a4paper]{article}
-\usepackage[utf8]{inputenc}
-\usepackage[T1]{fontenc}
 \usepackage[english,french]{babel}
-\usepackage{lmodern}
+\usepackage{fontspec}
+\setmainfont{Latin Modern Roman}
+\setsansfont{Lato}
+\setmonofont{Latin Modern Mono}
 \usepackage[a4paper,top=2.15cm,bottom=2.2cm,left=2.3cm,right=2.3cm]{geometry}
 \usepackage{microtype}
 \usepackage{graphicx}
@@ -19,7 +20,8 @@
 \usepackage{tikz}
 \usetikzlibrary{positioning,arrows.meta,calc}
 \usepackage{pgfplots}
-\pgfplotsset{compat=1.18,/pgf/number format/use comma,/pgf/number format/1000 sep={}}
+\tikzset{every picture/.append style={execute at begin picture=\sffamily}}
+\pgfplotsset{compat=1.18,/pgf/number format/assume math mode=true,/pgf/number format/use comma,/pgf/number format/1000 sep={}}
 \usepackage[most]{tcolorbox}
 
 \definecolor{mainblue}{RGB}{0,84,140}
@@ -36,6 +38,7 @@
 \setlength{\parskip}{0.42em}
 \setlist[itemize]{leftmargin=1.45em,itemsep=0.16em,topsep=0.25em}
 \captionsetup{font=small,labelfont=bf,justification=centering}
+\captionsetup[figure]{font={small,sf},labelfont={bf,sf}}
 \titleformat{\section}{\Large\bfseries\color{darkgray}}{\thesection}{0.7em}{}
 \titleformat{\subsection}{\large\bfseries\color{darkgray}}{\thesubsection}{0.65em}{}
 \titlespacing*{\section}{0pt}{0.9em}{0.35em}
@@ -67,7 +70,7 @@
 \newtcolorbox{limite}{enhanced,colback=fAmber!8,colframe=fAmber,boxrule=0pt,leftrule=2.5pt,arc=1pt,
   left=7pt,right=7pt,top=4pt,bottom=4pt,before upper={\textbf{\color{fAmber!80!black}Limite.}\ }}
 \newcommand{\code}[1]{\texttt{\small #1}}
-\newcommand{\legende}{{\footnotesize\color{midgray} Une couleur par objet. Un os retrouvé (IoU 3D $\geq$ 0,5) garde la couleur
+\newcommand{\legende}{{\sffamily\footnotesize\color{midgray} Une couleur par objet. Un os retrouvé (IoU 3D $\geq$ 0,5) garde la couleur
   qu'il a dans la vérité terrain ; un objet qui couvre plusieurs os n'a qu'une couleur.}}
 % Bande du pipeline ; #1, #2, #3 : blocs mis en avant (0 : aucun)
 \newcommand{\pipelinetrois}[3]{%

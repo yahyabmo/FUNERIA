@@ -2,7 +2,7 @@
 
 Le pipeline de départ retrouve 23 os sur 134. Pour savoir d'où vient cet écart, deux mesures ont été faites avant toute modification.
 
-\begin{figure}[H]
+\begin{figure}[H]\sffamily
 \centering
 \begin{minipage}[b]{0.42\linewidth}\centering
 \begin{tikzpicture}
@@ -38,7 +38,7 @@ La seconde mesure la qualité des boîtes produites par le U-Net. Appris sur la 
 
 Nous avons donc fait apprendre le U-Net sur la vérité terrain pleine, en gardant le scanner brut en entrée. La part de boîtes correctes passe de 8~\% à 48~\%, et le pipeline complet passe de 35 à 47 os retrouvés. C'est le plus fort gain obtenu par un seul changement.
 
-\begin{figure}[H]
+\begin{figure}[H]\sffamily
 \centering
 \begin{minipage}{0.27\linewidth}\centering{\small\bfseries\color{midgray} Vérité terrain pleine}\\[2pt]\includegraphics[width=\linewidth]{gt_plein.png}\end{minipage}\hspace{0.03\linewidth}
 \begin{minipage}{0.27\linewidth}\centering{\small\bfseries\color{midgray} U-Net appris sur le brut}\\[2pt]\includegraphics[width=\linewidth]{v2_os.png}\end{minipage}\hspace{0.03\linewidth}

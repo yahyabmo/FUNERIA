@@ -27,7 +27,7 @@ Le tableau suivant reprend chaque version du pipeline, dans l'ordre où elle a �
 \caption{Les versions successives du pipeline sur R1 et R2.}
 \end{table}
 
-\begin{figure}[H]
+\begin{figure}[H]\sffamily
 \centering
 \begin{tikzpicture}
 \begin{axis}[ybar,bar width=10mm,width=16cm,height=5.2cm,ymin=0,ymax=158,
@@ -42,7 +42,7 @@ Le tableau suivant reprend chaque version du pipeline, dans l'ordre où elle a �
   \draw[dashed,midgray] (axis cs:v0,134) -- (axis cs:v8,134);
   \node[anchor=south east,font=\scriptsize,text=midgray] at (axis cs:v8,134) {134 gros os dans R1 et R2};
   \draw[dashed,fGood] (axis cs:v0,112) -- (axis cs:v8,112);
-  \node[anchor=north east,font=\scriptsize,text=fGood] at (axis cs:v8,112) {112 : SAM2 avec des boîtes parfaites};
+  \node[anchor=south west,font=\scriptsize,text=fGood] at (axis cs:v0,112) {112 : SAM2 avec des boîtes parfaites};
 \end{axis}
 \end{tikzpicture}
 \caption{Os retrouvés à chaque version, face au nombre de gros os et au plafond de SAM2.}
@@ -50,7 +50,7 @@ Le tableau suivant reprend chaque version du pipeline, dans l'ordre où elle a �
 
 Les plus gros gains viennent de la vérité terrain pleine (+12 os), de la séparation 3D (+9) et de la fusion (+7 avec les interdictions, +7 en la revoyant). En os propres en 3D, le pipeline passe de 19 pour la version de l'équipe à 41 après la brique 4, puis 46 après la brique 5 ; la VOI merge passe de 3,13 à 1,06.
 
-\begin{figure}[H]
+\begin{figure}[H]\sffamily
 \centering
 \begin{minipage}{0.4\linewidth}\centering{\small\bfseries\color{midgray} Version de l'équipe}\\[2pt]\includegraphics[width=\linewidth]{equipe_r1.png}\end{minipage}\hspace{0.04\linewidth}
 \begin{minipage}{0.4\linewidth}\centering{\small\bfseries\color{mainblue} Version finale}\\[2pt]\includegraphics[width=\linewidth]{finale_r1.png}\end{minipage}
@@ -82,7 +82,7 @@ Les os retrouvés et les os propres font plus que doubler. La proportion d'os re
 
 Le pipeline final a été appliqué à l'urne complète, en une heure environ. Il y retrouve 165 gros os, dont 140 ont un objet propre et 25 un objet qui déborde sur un voisin ; 116 gros os ne sont pas retrouvés. Une vidéo fait défiler les 640 coupes.
 
-\begin{figure}[H]
+\begin{figure}[H]\sffamily
 \centering
 \includegraphics[width=0.36\linewidth]{urne_finale.png}
 \caption{L'urne entière segmentée par le pipeline final, coupe 350 sur 640, une couleur par objet.}
