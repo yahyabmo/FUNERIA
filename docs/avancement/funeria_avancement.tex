@@ -4,7 +4,8 @@
 % Compilation : lualatex funeria_avancement.tex (deux fois).
 \documentclass[11pt,a4paper]{article}
 \usepackage{fontspec}
-\setmainfont{Lato}
+\setmainfont{Latin Modern Roman}
+\setsansfont{Lato}
 \usepackage[french]{babel}
 \usepackage[margin=2.2cm,top=2cm,bottom=2.2cm,footskip=0.9cm]{geometry}
 \usepackage{graphicx}
@@ -25,6 +26,7 @@
 \pgfplotsset{compat=1.18,/pgf/number format/assume math mode=true,/pgf/number format/use comma,
   /pgf/number format/1000 sep={}}
 \usetikzlibrary{positioning,arrows.meta,calc}
+\tikzset{every picture/.append style={execute at begin picture=\sffamily}}   % schémas et figures en Lato
 
 \definecolor{fBlue}{HTML}{2A6EB2}
 \definecolor{fInk}{HTML}{23373B}
@@ -43,18 +45,18 @@
 \setlength{\parskip}{0.42em}
 \linespread{1.05}
 \setlist{itemsep=0.15em,topsep=0.25em,leftmargin=1.3em}
-\captionsetup{font={small,color=fMuted},labelfont=bf,skip=4pt}
+\captionsetup{font={small,sf,color=fMuted},labelfont={bf,sf},skip=4pt}
 
-\titleformat{\section}{\Large\bfseries\color{fBlue}}{\thesection}{0.6em}{}
-\titleformat{\subsection}{\large\bfseries\color{fInk}}{\thesubsection}{0.5em}{}
+\titleformat{\section}{\sffamily\Large\bfseries\color{fBlue}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\sffamily\large\bfseries\color{fInk}}{\thesubsection}{0.5em}{}
 \titlespacing*{\section}{0pt}{1.3em}{0.5em}
 \titlespacing*{\subsection}{0pt}{0.9em}{0.3em}
 
 \pagestyle{fancy}
 \fancyhf{}
 \renewcommand{\headrulewidth}{0pt}
-\fancyfoot[L]{\small\color{fMuted} FUNERIA \textbullet{} point d'avancement}
-\fancyfoot[R]{\small\color{fMuted}\thepage}
+\fancyfoot[L]{\sffamily\small\color{fMuted} FUNERIA \textbullet{} point d'avancement}
+\fancyfoot[R]{\sffamily\small\color{fMuted}\thepage}
 
 \newtcolorbox{retenir}{enhanced,colback=fLight,colframe=fBlue,boxrule=0pt,leftrule=3pt,arc=2pt,
   left=8pt,right=8pt,top=5pt,bottom=5pt,before upper={\textbf{\color{fBlue}À retenir.}\ }}
@@ -81,7 +83,7 @@
   \end{tikzpicture}\end{center}}
 
 \newcommand{\legende}{%
-  {\footnotesize\color{fMuted} Une couleur par objet. Un os retrouvé (IoU 3D $\geq$ 0,5) a la même
+  {\sffamily\footnotesize\color{fMuted} Une couleur par objet. Un os retrouvé (IoU 3D $\geq$ 0,5) a la même
   couleur que dans le GT plein ; un objet qui couvre plusieurs os n'a qu'une couleur.}}
 
 \begin{document}
@@ -105,9 +107,9 @@ briques : les données d'apprentissage, le modèle qui génère les prompts, l'a
 gestion des labels, et la cohérence des os en 3D.
 
 \begin{center}
-\begin{minipage}{0.3\linewidth}\centering{\small\bfseries\color{fMuted} Pipeline de départ}\\[2pt]\includegraphics[width=\linewidth]{equipe_r1.png}\end{minipage}\hspace{0.04\linewidth}
-\begin{minipage}{0.3\linewidth}\centering{\small\bfseries\color{fBlue} Pipeline final}\\[2pt]\includegraphics[width=\linewidth]{finale_r1.png}\end{minipage}\\[2pt]
-{\scriptsize\color{fMuted} Même coupe de test de R1, une couleur par objet : à gauche, de longues chaînes traversent plusieurs os ; à droite, chaque os a son propre objet.}
+\begin{minipage}{0.3\linewidth}\centering{\sffamily\small\bfseries\color{fMuted} Pipeline de départ}\\[2pt]\includegraphics[width=\linewidth]{equipe_r1.png}\end{minipage}\hspace{0.04\linewidth}
+\begin{minipage}{0.3\linewidth}\centering{\sffamily\small\bfseries\color{fBlue} Pipeline final}\\[2pt]\includegraphics[width=\linewidth]{finale_r1.png}\end{minipage}\\[2pt]
+{\sffamily\scriptsize\color{fMuted} Même coupe de test de R1, une couleur par objet : à gauche, de longues chaînes traversent plusieurs os ; à droite, chaque os a son propre objet.}
 \end{center}
 
 \begin{center}
@@ -200,9 +202,9 @@ disponibles ; sauf mention contraire, les chiffres de ce document sont comptés 
 
 \begin{figure}[H]
 \centering
-\begin{minipage}{0.3\linewidth}\centering\includegraphics[width=\linewidth]{scanner.png}\\[2pt]{\small Scanner}\end{minipage}\hfill
-\begin{minipage}{0.3\linewidth}\centering\includegraphics[width=\linewidth]{gt_brut.png}\\[2pt]{\small GT d'origine (brut)}\end{minipage}\hfill
-\begin{minipage}{0.3\linewidth}\centering\includegraphics[width=\linewidth]{gt_plein.png}\\[2pt]{\small GT plein}\end{minipage}
+\begin{minipage}{0.3\linewidth}\centering\includegraphics[width=\linewidth]{scanner.png}\\[2pt]{\sffamily\small Scanner}\end{minipage}\hfill
+\begin{minipage}{0.3\linewidth}\centering\includegraphics[width=\linewidth]{gt_brut.png}\\[2pt]{\sffamily\small GT d'origine (brut)}\end{minipage}\hfill
+\begin{minipage}{0.3\linewidth}\centering\includegraphics[width=\linewidth]{gt_plein.png}\\[2pt]{\sffamily\small GT plein}\end{minipage}
 \caption{Coupe de test de R1 : un os par couleur. Le GT plein ferme les os spongieux sans les coller entre eux.}
 \end{figure}
 
@@ -269,28 +271,30 @@ Temps & Environ 4 minutes par région de test, environ une heure pour l'urne ent
 localisé le problème.
 
 \begin{center}
-\begin{minipage}[t]{0.48\linewidth}\centering
+\begin{minipage}[b]{0.48\linewidth}\centering
 \begin{tikzpicture}
-\begin{axis}[xbar,bar width=5mm,width=7.6cm,height=3.6cm,xmin=0,xmax=140,
+\begin{axis}[xbar,bar width=5mm,scale only axis,width=4.2cm,height=2.2cm,xmin=0,xmax=140,clip=false,
     symbolic y coords={plein,brut},ytick=data,yticklabels={{GT plein},{GT brut}},
     yticklabel style={font=\small},nodes near coords,nodes near coords style={font=\bfseries\small},
     axis lines*=left,xmajorgrids,grid style={fMuted!15},xticklabel style={font=\scriptsize},enlarge y limits=0.5]
   \addplot[fill=fAmber!80,draw=none] coordinates {(112,plein) (49,brut)};
+  \node[anchor=north,font=\small,align=center,yshift=-6mm] at (rel axis cs:0.5,0)
+    {\textbf{Plafond de SAM2} : os retrouvés avec\\des boîtes et un recollage parfaits};
 \end{axis}
-\end{tikzpicture}\\
-{\small\textbf{Plafond de SAM2} : os retrouvés avec des boîtes\\parfaites et un recollage parfait}
+\end{tikzpicture}
 \end{minipage}\hfill
-\begin{minipage}[t]{0.48\linewidth}\centering
+\begin{minipage}[b]{0.48\linewidth}\centering
 \begin{tikzpicture}
-\begin{axis}[xbar,bar width=4.5mm,width=7.6cm,height=3.6cm,xmin=0,xmax=60,
+\begin{axis}[xbar,bar width=4.5mm,scale only axis,width=4.2cm,height=2.2cm,xmin=0,xmax=60,clip=false,
     symbolic y coords={c,b,a},ytick=data,yticklabels={{appris sur GT plein},{brut + regroupement},{appris sur GT brut}},
     yticklabel style={font=\small},nodes near coords={\pgfmathprintnumber{\pgfplotspointmeta}\,\%},
     nodes near coords style={font=\bfseries\small},axis lines*=left,xmajorgrids,grid style={fMuted!15},
     xticklabel style={font=\scriptsize},enlarge y limits=0.3]
   \addplot[fill=fBlue!75,draw=none] coordinates {(48,c) (18,b) (8,a)};
+  \node[anchor=north,font=\small,align=center,yshift=-6mm] at (rel axis cs:0.5,0)
+    {\textbf{Boîtes correctes} sur les coupes clés\\(IoU de boîte $\geq$ 0,7 ; 539 sections d'os)};
 \end{axis}
-\end{tikzpicture}\\
-{\small\textbf{Boîtes correctes} sur les coupes clés\\(IoU de boîte $\geq$ 0,7 ; 539 sections d'os)}
+\end{tikzpicture}
 \end{minipage}
 \end{center}
 
@@ -308,9 +312,9 @@ de boîtes correctes passe de 8~\% à 48~\%, et le pipeline complet de 35 à 47 
 
 \begin{figure}[H]
 \centering
-\begin{minipage}{0.27\linewidth}\centering{\small\bfseries\color{fMuted} GT plein}\\[2pt]\includegraphics[width=\linewidth]{gt_plein.png}\end{minipage}\hspace{0.03\linewidth}
-\begin{minipage}{0.27\linewidth}\centering{\small\bfseries\color{fMuted} U-Net appris sur le GT brut}\\[2pt]\includegraphics[width=\linewidth]{v2_os.png}\end{minipage}\hspace{0.03\linewidth}
-\begin{minipage}{0.27\linewidth}\centering{\small\bfseries\color{fBlue} U-Net appris sur le GT plein}\\[2pt]\includegraphics[width=\linewidth]{v3_os.png}\end{minipage}\\[3pt]
+\begin{minipage}{0.27\linewidth}\centering{\sffamily\small\bfseries\color{fMuted} GT plein}\\[2pt]\includegraphics[width=\linewidth]{gt_plein.png}\end{minipage}\hspace{0.03\linewidth}
+\begin{minipage}{0.27\linewidth}\centering{\sffamily\small\bfseries\color{fMuted} U-Net appris sur le GT brut}\\[2pt]\includegraphics[width=\linewidth]{v2_os.png}\end{minipage}\hspace{0.03\linewidth}
+\begin{minipage}{0.27\linewidth}\centering{\sffamily\small\bfseries\color{fBlue} U-Net appris sur le GT plein}\\[2pt]\includegraphics[width=\linewidth]{v3_os.png}\end{minipage}\\[3pt]
 \legende
 \caption{Même coupe de test, même fusion : seul le GT d'apprentissage du U-Net change (35 puis 47 os sur R1 + R2).}
 \end{figure}
@@ -439,10 +443,10 @@ pour tout seuil de cœur entre 0,2 et 0,5. Ajoutée à la pré-fusion : \textbf{
 
 \begin{figure}[H]
 \centering
-\begin{minipage}{0.235\linewidth}\centering{\small\bfseries\color{fMuted} GT plein}\\[2pt]\includegraphics[width=\linewidth]{gt_plein.png}\end{minipage}\hfill
-\begin{minipage}{0.235\linewidth}\centering{\small\bfseries\color{fMuted} Fusion re-réglée (54)}\\[2pt]\includegraphics[width=\linewidth]{v4_os.png}\end{minipage}\hfill
-\begin{minipage}{0.235\linewidth}\centering{\small\bfseries\color{fMuted} + pré-fusion (60)}\\[2pt]\includegraphics[width=\linewidth]{v5_os.png}\end{minipage}\hfill
-\begin{minipage}{0.235\linewidth}\centering{\small\bfseries\color{fBlue} + séparation 3D (69)}\\[2pt]\includegraphics[width=\linewidth]{v6_os.png}\end{minipage}\\[3pt]
+\begin{minipage}{0.235\linewidth}\centering{\sffamily\small\bfseries\color{fMuted} GT plein}\\[2pt]\includegraphics[width=\linewidth]{gt_plein.png}\end{minipage}\hfill
+\begin{minipage}{0.235\linewidth}\centering{\sffamily\small\bfseries\color{fMuted} Fusion re-réglée (54)}\\[2pt]\includegraphics[width=\linewidth]{v4_os.png}\end{minipage}\hfill
+\begin{minipage}{0.235\linewidth}\centering{\sffamily\small\bfseries\color{fMuted} + pré-fusion (60)}\\[2pt]\includegraphics[width=\linewidth]{v5_os.png}\end{minipage}\hfill
+\begin{minipage}{0.235\linewidth}\centering{\sffamily\small\bfseries\color{fBlue} + séparation 3D (69)}\\[2pt]\includegraphics[width=\linewidth]{v6_os.png}\end{minipage}\\[3pt]
 \legende
 \caption{Même coupe de test de R1 aux trois étapes de la brique 4 (os retrouvés sur R1 + R2 entre parenthèses).}
 \end{figure}
@@ -580,8 +584,8 @@ Pipeline de départ & 10 & 11 & 0 & 2 & 2,23\\
 
 \begin{figure}[H]
 \centering
-\begin{minipage}{0.4\linewidth}\centering{\small\bfseries\color{fMuted} Pipeline de départ}\\[2pt]\includegraphics[width=\linewidth]{equipe_r1.png}\end{minipage}\hspace{0.04\linewidth}
-\begin{minipage}{0.4\linewidth}\centering{\small\bfseries\color{fBlue} Pipeline final}\\[2pt]\includegraphics[width=\linewidth]{finale_r1.png}\end{minipage}
+\begin{minipage}{0.4\linewidth}\centering{\sffamily\small\bfseries\color{fMuted} Pipeline de départ}\\[2pt]\includegraphics[width=\linewidth]{equipe_r1.png}\end{minipage}\hspace{0.04\linewidth}
+\begin{minipage}{0.4\linewidth}\centering{\sffamily\small\bfseries\color{fBlue} Pipeline final}\\[2pt]\includegraphics[width=\linewidth]{finale_r1.png}\end{minipage}
 \caption{Même coupe de test de R1, vue dans napari. À gauche, de longues chaînes traversent
 plusieurs os ; à droite, chaque os a son propre objet. La vidéo qui fait défiler les 128 coupes
 accompagne ce document.}
@@ -613,9 +617,9 @@ accompagne ce document.}
 
 \begin{figure}[H]
 \centering
-\begin{minipage}{0.3\linewidth}\centering{\small\bfseries\color{fMuted} GT plein}\\[2pt]\includegraphics[width=\linewidth]{gt_plein.png}\end{minipage}\hfill
-\begin{minipage}{0.3\linewidth}\centering{\small\bfseries\color{fMuted} Pipeline de départ}\\[2pt]\includegraphics[width=\linewidth]{v0_os.png}\end{minipage}\hfill
-\begin{minipage}{0.3\linewidth}\centering{\small\bfseries\color{fBlue} Pipeline de la brique 4}\\[2pt]\includegraphics[width=\linewidth]{v7_os.png}\end{minipage}\\[3pt]
+\begin{minipage}{0.3\linewidth}\centering{\sffamily\small\bfseries\color{fMuted} GT plein}\\[2pt]\includegraphics[width=\linewidth]{gt_plein.png}\end{minipage}\hfill
+\begin{minipage}{0.3\linewidth}\centering{\sffamily\small\bfseries\color{fMuted} Pipeline de départ}\\[2pt]\includegraphics[width=\linewidth]{v0_os.png}\end{minipage}\hfill
+\begin{minipage}{0.3\linewidth}\centering{\sffamily\small\bfseries\color{fBlue} Pipeline de la brique 4}\\[2pt]\includegraphics[width=\linewidth]{v7_os.png}\end{minipage}\\[3pt]
 \legende
 \caption{Coupe de test de R1. Dans le pipeline de départ, de longues chaînes d'os différents ne forment qu'un objet (une seule couleur) ; après la brique 4, la plupart des os retrouvés ont leur propre objet.}
 \end{figure}
