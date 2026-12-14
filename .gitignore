@@ -20,3 +20,6 @@ examples/demo_*/
 /inventory*.json
 /metadata/
 __init__.py
+
+# Vidéos napari (lourdes, refaites par outils/video_napari.py)
+resultats/videos/
