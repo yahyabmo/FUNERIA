@@ -1,0 +1,126 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[english,french]{babel}
+\usepackage{lmodern}
+\usepackage[a4paper,top=2.15cm,bottom=2.2cm,left=2.3cm,right=2.3cm]{geometry}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs,tabularx,array}
+\usepackage{enumitem}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{fancyhdr,lastpage}
+\usepackage{hyperref}
+\usepackage{caption,float}
+\usepackage{titlesec}
+\usepackage[most]{tcolorbox}
+
+\definecolor{mainblue}{RGB}{0,84,140}
+\definecolor{softblue}{RGB}{242,248,252}
+\definecolor{darkgray}{RGB}{55,55,55}
+\definecolor{midgray}{RGB}{105,105,105}
+\definecolor{softgray}{RGB}{246,246,246}
+\definecolor{trait}{RGB}{215,215,215}
+
+\hypersetup{colorlinks=true,linkcolor=mainblue,citecolor=mainblue,urlcolor=mainblue,
+  pdftitle={FUNERIA - Segmentation des os de l'urne SP141},
+  pdfauthor={Florian Arnoud, Yahya Bel Hajjam, Noé Offredo}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.42em}
+\setlist[itemize]{leftmargin=1.45em,itemsep=0.16em,topsep=0.25em}
+\captionsetup{font=small,labelfont=bf,justification=centering}
+\titleformat{\section}{\Large\bfseries\color{darkgray}}{\thesection}{0.7em}{}
+\titleformat{\subsection}{\large\bfseries\color{darkgray}}{\thesubsection}{0.65em}{}
+\titlespacing*{\section}{0pt}{0.9em}{0.35em}
+\titlespacing*{\subsection}{0pt}{0.65em}{0.22em}
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small FUNERIA -- Segmentation des os de l'urne SP141}
+\rhead{\small ENSEIRB-MATMECA}
+\cfoot{\small \thepage/\pageref{LastPage}}
+\renewcommand{\headrulewidth}{0.3pt}
+\newtcolorbox{contribbox}{colback=softblue,colframe=mainblue,boxrule=0.6pt,arc=1.2mm,left=2.5mm,right=2.5mm,top=1.8mm,bottom=1.8mm}
+% Encadré « contenu prévu » : à retirer quand la section est rédigée
+\newtcolorbox{prevu}{colback=softgray,colframe=trait,boxrule=0.5pt,arc=1.2mm,left=2.5mm,right=2.5mm,top=1.5mm,bottom=1.5mm,
+  fontupper=\small\color{midgray},title={\small\bfseries Contenu prévu},coltitle=midgray,colbacktitle=softgray,
+  attach title to upper={\par\vspace{0.2em}}}
+\graphicspath{{images/}}
+
+\begin{document}
+\renewcommand{\contentsname}{Table des matières}
+\renewcommand{\refname}{Références}
+\renewcommand{\tablename}{Tableau}
+
+\begin{titlepage}
+\thispagestyle{empty}
+\centering
+\vspace*{0.2cm}
+\begin{minipage}[c]{0.5\textwidth}
+  \includegraphics[height=1.9cm]{logo-enseirb.png}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.45\textwidth}
+  \raggedleft{\color{midgray}\small Projet semestriel\\ 3\textsuperscript{e} année}
+\end{minipage}
+
+\vspace{1.7cm}
+{\fontsize{32}{38}\selectfont\color{mainblue} Dossier de projet\par}
+\vspace{0.3cm}
+{\color{mainblue}\rule{2.6cm}{0.8pt}\par}
+\vspace{0.8cm}
+{\fontsize{24}{28}\selectfont\bfseries\color{mainblue!70!black}FUNERIA\par}
+\vspace{0.6cm}
+{\fontsize{21}{26}\selectfont\bfseries Segmentation des os d'une urne funéraire\par}
+\vspace{0.2cm}
+{\fontsize{16}{20}\selectfont\bfseries à partir de sa micro-tomographie\par}
+\vspace{0.55cm}
+{\large\color{midgray} Un pipeline U-Net et SAM2 pour isoler chaque os,\\ cohérent d'une coupe à l'autre\par}
+
+\vspace{0.9cm}
+\includegraphics[height=3.6cm]{equipe_r1.png}\hspace{0.4cm}\includegraphics[height=3.6cm]{finale_r1.png}\par
+\vspace{0.1cm}
+{\footnotesize\color{midgray} Une même coupe de l'urne : version de l'équipe (à gauche) et version finale (à droite)\par}
+
+\vspace{0.9cm}
+{\fontsize{16}{20}\selectfont\bfseries Florian Arnoud \quad\textperiodcentered\quad Yahya Bel Hajjam \quad\textperiodcentered\quad Noé Offredo\par}
+\vspace{0.7cm}
+{\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{r@{\hspace{0.8em}}l}
+{\color{mainblue}\textbf{Encadrant :}} & Nicolas Vanderesse \\
+{\color{mainblue}\textbf{Objet d'étude :}} & urne funéraire SP141, micro-tomographie \\
+{\color{mainblue}\textbf{Code :}} & dépôt FUNERIA
+\end{tabular}\par}
+\vfill
+{\color{trait}\rule{\textwidth}{0.4pt}\par}
+\vspace{0.25cm}
+{\normalsize\color{midgray} ENSEIRB-MATMECA \quad\textperiodcentered\quad Année universitaire 2026--2027\par}
+\end{titlepage}
+
+\pagenumbering{roman}\setcounter{page}{1}
+\pagestyle{plain}
+\input{parties/00-resume}
+
+\newpage
+\setcounter{tocdepth}{2}
+\tableofcontents
+\newpage
+
+\pagenumbering{arabic}\setcounter{page}{1}
+\pagestyle{fancy}
+
+\input{parties/01-introduction}
+\input{parties/02-contexte}
+\input{parties/03-protocole}
+\input{parties/04-pipeline}
+\input{parties/05-briques}
+\input{parties/06-resultats}
+\input{parties/07-conclusion}
+
+\newpage
+\appendix
+\input{parties/08-annexes}
+
+\newpage
+\input{parties/references}
+
+\end{document}
