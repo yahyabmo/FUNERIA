@@ -101,3 +101,13 @@ Le plus gros gisement restant : 69 os contre 88 avec une séparation parfaite, e
 - Mesures de connectomique (VOI, Rand) : https://arxiv.org/pdf/1611.06973
 - Mesures d'identité en suivi (IDF1, HOTA) : https://link.springer.com/article/10.1007/s11263-020-01375-2
 - nnInteractive (3D natif, boîtes 2D seulement, licence non commerciale) : https://arxiv.org/abs/2503.08373
+
+## Pour aller plus loin : brique 6 (non lancée)
+
+À reprendre si l'on veut avancer au-delà du pipeline final de la brique 5 (v8 + raccord) :
+
+- **Vérification sur les autres axes (Y et X).** Passer aussi le pipeline en prenant Y puis X
+  comme axe de défilement, et ne garder que ce qui est cohérent sur les trois axes (idée de
+  CellStitch). Vise les changements d'identité restants (102 sur R1 + R2). Coût : SAM2 trois fois.
+- **Les poids MedSAM2 à la place de SAM2.1.** Test sans apprentissage ; poids à télécharger
+  (bowang-lab/MedSAM2, environ 150 Mo), appris sur du scanner et de l'IRM médicaux.
