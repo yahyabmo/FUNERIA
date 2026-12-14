@@ -234,3 +234,19 @@ Ordre : protocole, puis A, B, C, D. Chaque option est mesurée contre la même r
   | Identité parfaite (oracle) | 55 | 85 | 67 | 0,71 | 1,10 |
   | Séparation parfaite (oracle) | 57 | 85 | 122 | 1,07 | 0,96 |
   | Les deux (oracle) | 81 | 98 | 43 | 0,67 | 0,97 |
+- 14/12 : brique 5, étapes 1 à 3 (R1 + R2, GT plein, 134 gros os) :
+
+  | Variante | Os 3D propres | Os retrouvés | Changements d'identité | VOI merge |
+  | --- | --- | --- | --- | --- |
+  | v7 | 41 | 75 | 124 | 1,09 |
+  | Suivi continu SAM2 (`suivi.py`, fusion 0,2) | 46 | 72 | 94 | 1,21 |
+  | v8 = v7 + séparation par la frontière apprise (`unet --frontiere`, `frontiere.py`) | 43 | 80 | 127 | 1,06 |
+  | Suivi + frontière (+ raccord) | 44 à 48 | 68 à 72 | 88 à 168 | 1,16 à 1,22 |
+  | **v8 + raccord 0,3 (`--raccord 0.3`)** | **46** | **80** | **102** | 1,06 |
+
+  - Frontière : AUC du contact entre os dans les objets mélangés 0,89 / 0,82 (cœur : 0,83 / 0,71).
+    Gain stable sur deux graines quand elle s'ajoute à la v7 ; un U-Net à frontière pour tout le
+    pipeline dépend trop de la graine (39 et 45 os propres).
+  - Suivi : moins de changements d'identité mais plus de débordements, os retrouvés perdus : non retenu.
+  - Bug corrigé dans le suivi : `add_all_frames_to_correct_as_cond` doit être vrai, sinon SAM2
+    efface les corrections des coupes déjà suivies.

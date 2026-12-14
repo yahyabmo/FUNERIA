@@ -105,7 +105,8 @@ def run_region(args, name, crop, backend, log, progress=None) -> list[str]:
                       reach, args.merge_iou, args.merge_contain, args.group_size, log, links,
                       progress, cannot, cache)
         if split is not None:                            # séparation 3D des objets mélangés
-            out["merged"], n_split = separate(out["merged"], core3d, split, getattr(args, "frontiere", None))
+            out["merged"], n_split = separate(out["merged"], core3d, split, *(getattr(
+                args, k, None) for k in ("frontiere", "raccord")))
             log(name, f"Séparation 3D : {n_split} objets recoupés")
         if progress is not None:
             progress({"phase": "saving"})
@@ -167,6 +168,7 @@ def main(argv=None):
                         "(seuil du cœur U-Net, cf. split3d ; absent : aucune)")
     parser.add_argument("--frontiere", type=float, help="séparation 3D aussi par la frontière")
     parser.add_argument("--unet-frontiere", help="U-Net à frontière (--frontiere), sinon --unet")
+    parser.add_argument("--raccord", type=float, help="raccord des relais en Z (seuil, raccord.py)")
     parser.add_argument("--save-tracks", action="store_true",
                         help="garde les morceaux SAM2 (tracks.pkl) pour rejouer la fusion (refusion)")
     parser.add_argument("--tag", help="suffixe du dossier de sortie (ex. : nom du U-Net utilisé)")
@@ -174,10 +176,9 @@ def main(argv=None):
     parser.add_argument("--fg-threshold", type=float, default=0.5)
     parser.add_argument("--core-threshold", type=float, default=0.4,
                         help="seuil du canal cœur ; plus bas = plus d'os trouvés, plus de fragments")
-    parser.add_argument("--min-seed", type=int, default=10)        # pixels minimum d'un cœur
-    parser.add_argument("--min-area", type=int, default=50)        # pixels min. d'une instance
-    parser.add_argument("--group-size", type=int, default=24, help="objets SAM2 par propagation")
-    parser.add_argument("--unet-batch", type=int, default=8, help="plans U-Net traités simultanément")
+    # pixels min. d'un cœur, d'une instance ; objets SAM2 par propagation ; plans U-Net à la fois
+    for flag, d in (("--min-seed", 10), ("--min-area", 50), ("--group-size", 24), ("--unet-batch", 8)):
+        parser.add_argument(flag, type=int, default=d)
     parser.add_argument("--lora", help="matrices LoRA de SAM2 (proposer.sam2_lora, brique 3)")
     parser.add_argument("--checkpoint", default=str(ROOT / "checkpoints/sam2.1_hiera_base_plus.pt"))
     parser.add_argument("--model-config", default="configs/sam2.1/sam2.1_hiera_b+.yaml")

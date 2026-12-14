@@ -60,7 +60,7 @@ def split_objects(pred: np.ndarray, core: np.ndarray, core_t: float, min_seed: i
     return compact(out.astype(np.uint32))[0], n_split
 
 
-def separate(pred, prob, core_t: float, front_t: float | None = None):
+def separate(pred, prob, core_t: float, front_t: float | None = None, raccord=None):
     """Séparation 3D de la v7 par les cœurs (prob[0]), puis, si `front_t` et une carte de
     frontière (prob[1], U-Net `--frontiere`) sont donnés, le long des frontières apprises."""
     out, n = split_objects(pred, prob[0], core_t)
@@ -68,6 +68,9 @@ def separate(pred, prob, core_t: float, front_t: float | None = None):
         from .frontiere import split_frontier
         out, m = split_frontier(out, prob[1], front_t, erosion=4)
         n += m
+    if raccord is not None:                       # brique 5 : raccord des relais en Z
+        from .raccord import link
+        out = link(out, raccord, 10)[0]
     return out, n
 
 
