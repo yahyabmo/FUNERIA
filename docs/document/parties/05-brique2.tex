@@ -48,5 +48,5 @@ D'autres pistes ont été essayées sans gain.
   \item \textbf{Plus de capacité ou de contexte} (ResNet50, cinq coupes en entrée, apprentissage deux fois plus long) : 49 à 50~\% de boîtes correctes à chaque fois, un plateau.
   \item \textbf{Gel des deux premiers étages} de l'encodeur pré-entraîné : 70 os.
   \item \textbf{Augmentation forte} (rotations quelconques, contraste, gain, bruit) : 45,6~\% de boîtes correctes contre 47,7~\%.
-  \item \textbf{Pré-entraînement auto-supervisé}, par reconstruction du scanner à partir de blocs masqués et bruités : il dégrade le résultat (57 et 58 os pour le petit U-Net). Avec une seule urne, le réseau voit déjà toutes les images en apprentissage supervisé. L'idée reste à reprendre avec d'autres urnes, même non annotées.
+  \item \textbf{Pré-entraînement auto-supervisé}, par reconstruction du scanner à partir de blocs masqués et bruités : il dégrade le résultat (57 et 58 os pour le petit U-Net). Avec la seule urne dont nous disposons, le réseau voit déjà toutes les images en apprentissage supervisé. L'idée reste à reprendre avec d'autres urnes, même non annotées.
 \end{itemize}
