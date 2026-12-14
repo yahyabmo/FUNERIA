@@ -109,7 +109,7 @@ def main():
     ax.set_xticks(x, labels, fontsize=12)
     ax.set_ylim(0, max(r1[i] + r2[i] for i in x) * 1.3)
     ax.set_ylabel(f"os retrouvés sur R1 + R2 (sur {large})", fontsize=11)
-    ax.set_title("Os retrouvés à chaque amélioration (IoU ≥ 0,5, coupes de test)", fontsize=14)
+    ax.set_title("Os retrouvés à chaque amélioration (IoU ≥ 0,5, os comptés en 3D sur toute la région)", fontsize=14)
 
     # Comparaison des U-Net
     ax2 = fig.add_subplot(grid[0, 3:5])

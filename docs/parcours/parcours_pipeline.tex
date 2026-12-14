@@ -215,6 +215,48 @@ La région R3 n'a jamais été utilisée : elle est gardée pour le chiffre fina
 \end{titlepage}
 
 % ======================================================================
+\section*{Le résumé en une minute}
+
+\begin{tcolorbox}[enhanced,colback=fLight,colframe=fLight,arc=4pt,left=10pt,right=10pt,top=8pt,bottom=8pt]
+\begin{enumerate}[leftmargin=1.4em,itemsep=0.45em]
+  \item \textbf{Le but} : dans le scanner d'une urne funéraire, sortir automatiquement \textbf{un objet
+        3D par os}. On mesure le score en comptant combien des 134 gros os de deux zones de test
+        (R1 et R2) sont bien retrouvés.
+  \item \textbf{Le pipeline} : un U-Net repère les os sur une coupe sur 8 et pose une boîte autour
+        de chacun ; SAM2 dessine chaque os et le suit sur les coupes voisines ; on recolle ensuite
+        les morceaux en objets 3D.
+  \item \textbf{Le tournant} : avec des boîtes parfaites, SAM2 retrouverait 112 os sur 134. Le
+        problème n'était donc pas SAM2 mais les boîtes, mauvaises parce que le U-Net apprenait à
+        copier les trous des os spongieux. En lui apprenant les os \textbf{pleins}, tout s'améliore.
+  \item \textbf{La gestion des objets} : on interdit de coller des os vus séparés, on recolle les
+        morceaux d'un même os avant SAM2, et on recoupe après SAM2 les objets qui englobent
+        plusieurs os.
+  \item \textbf{Le résultat} : \textbf{de 23 à 75 os retrouvés} (×3,3), avec le même petit U-Net
+        que l'équipe, simplement appris sur le GT plein. Il reste : LoRA (équipe), le chiffre
+        final sur R3, et le livrable unique.
+\end{enumerate}
+\end{tcolorbox}
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \draw[line width=2pt,fBlue!30] (0.2,0) -- (15.6,0);
+  \foreach \x/\d/\t/\n in {1.2/13 nov./Rapport de l'équipe/23,
+                           4.6/10 déc./Fusion + ResNet34/35,
+                           8/11 déc./GT plein + fusion/54,
+                           11.4/12 déc./Pré-fusion + séparation/69,
+                           14.6/13 déc./Petit U-Net/75}{
+    \fill[fBlue] (\x,0) circle (5pt);
+    \node[font=\small\bfseries,text=fBlue,above=7pt] at (\x,0) {\d};
+    \node[font=\scriptsize,text=fMuted,below=7pt,align=center,text width=27mm] at (\x,0) {\t};
+    \node[font=\Large\bfseries,text=fInk,above=22pt] at (\x,0) {\n};
+  }
+  \node[font=\scriptsize,text=fMuted,anchor=west] at (0.2,1.75) {os retrouvés sur 134};
+  \fill[fAmber] (8,-1.35) circle (2.5pt);
+  \node[font=\scriptsize,text=fAmber!85!black,anchor=west] at (8.15,-1.35) {11 déc. au soir : réunion avec Nicolas, les 4 briques};
+\end{tikzpicture}
+\end{center}
+
+% ======================================================================
 \section*{Comment lire ce document}
 
 Le document suit l'ordre où les choses se sont passées. Les trois premières parties posent les
@@ -229,6 +271,7 @@ bases ; elles sont courtes mais tout le reste s'appuie dessus.
         ce qui change (en orange dans la bande du pipeline), pourquoi, comment on l'a testé,
         le résultat en trois chiffres, la même coupe avant et après, et ce qui a été essayé sans succès.
   \item \textbf{Les briques de Nicolas} : ce qui est fait, ce qui reste.
+  \item \textbf{La fiche mémo} : tous les mots en une ligne, à garder sous la main.
 \end{enumerate}
 
 \begin{center}
@@ -258,21 +301,39 @@ il y a des os brûlés, mélangés à de la terre. Le but : sortir \textbf{un ob
 l'archéologue n'ait pas à les détourer à la main.
 
 \begin{motbox}{Volume, coupe, régions R1, R2, R3}
-\begin{minipage}[c]{0.38\linewidth}\centering
-\begin{tikzpicture}[scale=0.9]
+\begin{minipage}[c]{0.27\linewidth}\centering
+\begin{tikzpicture}[scale=0.8]
   \foreach \k in {0,...,6}{\fill[fBlue!\the\numexpr 10+\k*6\relax,draw=fBlue!60] (\k*0.18,\k*0.18) rectangle ++(2.6,2.6);}
   \draw[fAmber,very thick] (1.08,1.08) rectangle ++(2.6,2.6);
   \node[font=\scriptsize\bfseries,text=fAmber!85!black] at (2.4,4.15) {une coupe};
-  \node[font=\scriptsize,text=fMuted] at (1.6,-0.35) {le volume = une pile de coupes};
+  \node[font=\scriptsize,text=fMuted,align=center] at (1.6,-0.5) {le volume :\\une pile de coupes};
 \end{tikzpicture}
 \end{minipage}\hfill
-\begin{minipage}[c]{0.58\linewidth}
-Le volume fait 640 coupes de 640 × 640 pixels, et \textbf{toute l'urne est annotée}. On y a
-découpé trois cubes de 128 coupes sur 320 × 320 pixels : \textbf{R1}, \textbf{R2} et \textbf{R3}
-(chacun environ 5~\% de l'urne). Le U-Net n'apprend jamais dessus : ce sont nos zones de test.
+\begin{minipage}[c]{0.25\linewidth}\centering
+\begin{tikzpicture}[scale=0.62]
+  \fill[fMuted!12,draw=fMuted!50,rounded corners=4pt] (0,0) rectangle (4,6.4);
+  \filldraw[fill=fGood!35,draw=fGood] (1.0,0.64) rectangle (3.0,1.92);
+  \filldraw[fill=fBlue!35,draw=fBlue] (1.0,2.88) rectangle (3.0,4.16);
+  \filldraw[fill=fBlue!35,draw=fBlue] (0.4,4.48) rectangle (2.4,5.76);
+  \node[font=\small\bfseries,text=fGood!70!black] at (2.0,1.28) {R3};
+  \node[font=\small\bfseries,text=fBlue!80!black] at (2.0,3.52) {R1};
+  \node[font=\small\bfseries,text=fBlue!80!black] at (1.4,5.12) {R2};
+  \node[font=\scriptsize,text=fGood!80!black,anchor=west] at (3.05,1.28) {sous clé};
+  \node[font=\tiny,text=fMuted,anchor=east] at (0,6.2) {coupe 0};
+  \node[font=\tiny,text=fMuted,anchor=east] at (0,0.2) {coupe 640};
+  \node[font=\scriptsize,text=fMuted] at (2,-0.45) {l'urne vue de côté};
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.45\linewidth}
+Le scanner d'origine fait 1707 × 1722 × 1816 voxels ; on travaille sur une version réduite de
+\textbf{640 × 640 × 640}. \textbf{Toute l'urne est annotée}. On y a découpé trois cubes de
+128 coupes sur 320 × 320 : \textbf{R1}, \textbf{R2} et \textbf{R3}, chacun environ 5~\% de
+l'urne. Le U-Net n'apprend jamais dessus (ni sur une marge de 16 voxels autour) : ce sont nos
+zones de test.
 \begin{itemize}
   \item \textbf{R1 et R2} servent à choisir les réglages (134 gros os à eux deux).
-  \item \textbf{R3} est \textbf{mise sous clé} : elle servira une seule fois, à la fin, pour le chiffre honnête.
+  \item \textbf{R3} est \textbf{mise sous clé} : elle servira une seule fois, à la fin, pour le
+        chiffre honnête. Comme un sujet d'examen qu'on ne regarde pas avant le jour J.
 \end{itemize}
 \end{minipage}
 \end{motbox}
@@ -304,11 +365,11 @@ pas ses trous un par un.
 \end{tikzpicture}
 \end{minipage}\hfill
 \begin{minipage}[c]{0.6\linewidth}
-On compare l'os annoté et l'objet prédit : \textbf{IoU = partie commune ÷ surface totale des deux}.
-0 : rien en commun ; 1 : identiques. Un os est \textbf{retrouvé} si un objet prédit le recouvre
+On compare l'os annoté et l'objet prédit : \textbf{IoU = volume commun ÷ volume couvert par
+les deux réunis}. 0 : rien en commun ; 1 : identiques. Un os est \textbf{retrouvé} si un objet prédit le recouvre
 avec une IoU d'au moins 0,5. On ne compte que les \textbf{gros os} (au moins 1000 voxels, un
 voxel étant un pixel 3D). C'est \textbf{le chiffre principal} de tout ce document : combien des
-134 gros os de R1 + R2 sont retrouvés.
+134 gros os de R1 + R2 sont retrouvés. Chaque os est jugé \textbf{en 3D}, sur tout le cube.
 \end{minipage}
 \end{motbox}
 
@@ -330,8 +391,8 @@ trouve \textbf{la plus pénible} : il faut ensuite recoller à la main.
   \draw[white,dashed,thick,rounded corners=6pt] (1.75,0.1) rectangle (3.1,1.2);
   \node[font=\scriptsize] at (1.6,-0.4) {deux os, rendus en un seul objet};
 \end{tikzpicture}\\[3pt]
-\small\textbf{Objet mélangé} : un seul objet recouvre plusieurs os (au moins 20~\% de chacun).
-Moins grave pour Nicolas : il préfère trop fusionné que trop découpé.
+\small\textbf{Objet mélangé} : un seul objet recouvre au moins 20~\% de deux os ou plus (un petit os
+voisin suffit). Moins grave pour Nicolas : il préfère trop fusionné que trop découpé.
 \end{minipage}
 \end{motbox}
 
@@ -371,9 +432,26 @@ blocs, et ajouté deux blocs (la pré-fusion et la séparation 3D).
   \node[captxt,below=1mm of a] {\textbf{Scanner.} Une coupe clé : le U-Net ne regarde qu'une coupe sur 8.};
   \node[captxt,below=1mm of b] {\textbf{U-Net, sortie \og os\fg.} En bleu : là où il voit de l'os.};
   \node[captxt,below=1mm of c] {\textbf{U-Net, sortie \og cœur\fg.} Fort au centre des os, faible aux contacts entre deux os.};
-  \node[captxt,below=1mm of d] {\textbf{Découpage en morceaux.} Chaque cœur devient une graine ; on fait pousser chaque morceau jusqu'au bord de l'os.};
+  \node[captxt,below=1mm of d] {\textbf{Découpage en morceaux.} Chaque cœur sert de point de départ ; chaque morceau pousse jusqu'au bord de l'os.};
   \node[captxt,below=1mm of e] {\textbf{Boîtes.} Une boîte autour de chaque morceau : c'est le \og prompt\fg{} donné à SAM2.};
   \node[captxt,below=1mm of f] {\textbf{Résultat final} sur une coupe voisine, après SAM2, fusion et séparation.};
+\end{tikzpicture}
+\end{center}
+
+\begin{center}
+\begin{tikzpicture}[x=0.36cm,y=1cm]
+  \foreach \z in {0,...,40}{
+    \pgfmathtruncatemacro{\k}{mod(\z-4,8)==0 ? 1 : 0}
+    \ifnum\k=1 \fill[fAmber] (\z,0) rectangle ++(0.7,1.6);
+    \else \fill[fMuted!25] (\z,0) rectangle ++(0.7,1.6); \fi}
+  \foreach \c/\col in {12/fBlue,20/fGood}{
+    \draw[\col,line width=2.4pt,{Latex[length=2mm]}-{Latex[length=2mm]}] (\c-8+0.35,-0.35) -- (\c+8+0.35,-0.35);}
+  \node[font=\scriptsize,text=fBlue,anchor=north] at (8.35,-0.45) {SAM2 suit l'os depuis la coupe clé 12};
+  \node[font=\scriptsize,text=fGood,anchor=north] at (24.35,-0.45) {et aussi depuis la coupe clé 20};
+  \fill[fAlert!20] (12.35,-0.2) rectangle (20.35,-0.5);
+  \node[font=\scriptsize\bfseries,text=fAlert,anchor=north] at (16.35,-1.1) {zone vue deux fois : deux copies du même os};
+  \node[font=\scriptsize,text=fAmber!85!black,anchor=south] at (4.35,1.7) {coupe clé : boîtes};
+  \node[font=\scriptsize,text=fMuted,anchor=south] at (34,1.7) {coupes de l'urne, une barre par coupe};
 \end{tikzpicture}
 \end{center}
 
@@ -406,8 +484,9 @@ blocs, et ajouté deux blocs (la pré-fusion et la séparation 3D).
 
 \begin{enumerate}
   \item \textbf{On mesure toujours la même chose} : os retrouvés sur R1 + R2 (sur 134), et à côté,
-        os coupés et objets mélangés. On compte seulement sur les \textbf{coupes de test}, celles
-        où aucune boîte n'a été posée : ainsi on mesure vraiment ce que SAM2 a propagé.
+        os coupés et objets mélangés. Chaque os est jugé \textbf{en 3D, sur tout le cube}. Les
+        images montrent une \textbf{coupe de test} (une coupe où aucune boîte n'a été posée), pour
+        voir ce que SAM2 a propagé.
   \item \textbf{Le diagnostic trie, le pipeline complet tranche.} Une idée qui échoue au diagnostic
         peut quand même aider dans le pipeline complet (c'est arrivé, version 5).
   \item \textbf{Deux graines} pour tout changement de modèle : sinon on confond progrès et chance.
@@ -430,11 +509,12 @@ optimiste. Le chiffre honnête viendra de R3, qu'on n'a jamais regardée.
 
 \textbf{Ce que c'est.} Le pipeline du rapport du 13 novembre, relancé à l'identique sur deepeirb
 pour avoir une base sûre : petit U-Net appris sur le GT brut, boîtes, SAM2, puis une fusion
-simple qui recolle deux objets dès qu'ils se recouvrent assez (IoU ≥ 0,5 ou l'un contenu à 80~\%
-dans l'autre), \textbf{en chaîne} : si A touche B et B touche C, alors A, B et C deviennent un seul objet.
+simple. Elle recolle deux objets s'ils se touchent sur une coupe clé, ou s'ils se recouvrent
+assez (IoU ≥ 0,5, ou l'un contenu à 80~\% dans l'autre), et cela \textbf{en chaîne} : si A
+recouvre B et B recouvre C, alors A, B et C deviennent un seul objet.
 
 \textbf{Comment on l'a vérifié.} Sur R2, on retrouve les chiffres du rapport (12 os contre 11,
-Dice 0,58), en 219 secondes au lieu de 876.
+comptés à l'époque contre le GT brut), en 219 secondes au lieu de 876.
 
 \begin{center}\begin{tikzpicture}
   \cartev{0}{Os retrouvés (sur 134)}{}{23}{fGood}
@@ -481,12 +561,12 @@ fusion qui casserait une interdiction est refusée.
 
 \textbf{Comment on l'a testé.}
 \begin{itemize}
-  \item \textbf{Plafond d'abord} : sur R2, une fusion parfaite des mêmes morceaux donnerait 23 os
-        au lieu de 12. La fusion valait donc la peine.
+  \item \textbf{Plafond d'abord} : sur R2 (GT brut), une fusion parfaite des mêmes morceaux
+        donnerait 23 os au lieu de 12. La fusion valait donc la peine.
   \item \textbf{Les liens de contact sont fiables} (160 justes pour 3 faux) : on les garde.
   \item \textbf{45 réglages essayés} (distance minimale pour interdire, seuils de recouvrement) :
         presque tous les réglages à 20 ou 40 pixels donnent le même gain. Le gain ne vient pas d'un
-        réglage chanceux. Retenu : 20 pixels.
+        réglage chanceux. Retenu : 20 pixels, IoU 0,5, inclusion 60~\% (au lieu de 80~\%).
 \end{itemize}
 
 \bilan{0}{1}{23}{30}{8}{17}{10}{10}
@@ -506,8 +586,8 @@ prudente.
 appelée encodeur) par un ResNet34, un réseau plus profond et très utilisé. Deux variantes : un
 ResNet34 qui a déjà appris sur des millions de photos (ImageNet), et le même ResNet34 appris de zéro.
 
-\textbf{Comment on l'a testé.} Trois U-Net, chacun avec deux graines, dans le même pipeline
-(fusion de la version 1). Comptés ici contre le GT brut, qui était encore la référence :
+\textbf{Comment on l'a testé.} Trois U-Net dans le même pipeline (fusion de la version 1), deux
+graines pour deux d'entre eux. Comptés ici contre le GT brut, qui était encore la référence :
 
 \begin{center}
 \renewcommand{\arraystretch}{1.25}
@@ -561,8 +641,8 @@ brut, plein de trous, il est puni à tort (49 seulement).
 
 \begin{tcolorbox}[enhanced,colback=fSand,colframe=fAmber!60,arc=4pt,boxrule=0.6pt,left=10pt,right=10pt]
 \textbf{\color{fAmber!80!black}Diagnostic 2 : nos boîtes sont-elles bonnes ?}\par
-Sur les coupes clés de R1 + R2 (539 os vus en coupe), une boîte est \textbf{bonne} si elle
-recouvre la boîte de l'os à au moins 70~\%.
+Sur les coupes clés de R1 + R2 (539 os vus en coupe), une boîte est \textbf{bonne} si son IoU
+avec la boîte de l'os vaut au moins 0,7 : les deux boîtes se superposent presque.
 
 \begin{center}
 \begin{tikzpicture}
@@ -593,7 +673,7 @@ boîtes, et elles sont mauvaises parce que le U-Net apprend à copier les trous 
 \pipeline{2}{0}{0}
 
 \textbf{Ce qui change.} Même U-Net ResNet34, mais il apprend à reconnaître les os \textbf{pleins}
-(GT plein) au lieu des os troués. Attention : on ne touche pas au scanner. Seule la réponse
+(GT plein) au lieu des os troués, avec un seuil de cœur un peu plus bas (0,3 au lieu de 0,4). Attention : on ne touche pas au scanner. Seule la réponse
 attendue pendant l'apprentissage change. En utilisation, le scanner reste brut.
 
 \begin{center}
@@ -631,8 +711,8 @@ restera le point faible.
 \textbf{Pourquoi.} Les réglages de la fusion avaient été choisis pour l'ancien U-Net, qui rendait
 des miettes. Avec des morceaux pleins, il faut les revoir.
 
-\textbf{Ce qui change.} Distance d'interdiction 10 pixels (au lieu de 20), recollage dès 30~\% de
-recouvrement (au lieu de 50~\%), et plus de recollage \og par inclusion\fg.
+\textbf{Ce qui change.} Distance d'interdiction 10 pixels (au lieu de 20), recollage dès une IoU de 0,3
+(au lieu de 0,5), et plus de recollage \og par inclusion\fg.
 
 \textbf{Comment on l'a testé.} 30 réglages rejoués sur les mêmes sorties de SAM2 (sans relancer
 SAM2, grâce aux morceaux gardés sur disque). \textbf{Huit réglages donnent entre 51 et 55} :
@@ -678,7 +758,7 @@ sans annotation, et au final \textbf{un seul code} lançable par quelqu'un qui n
 
 \pipeline{4}{1}{0}
 
-\textbf{L'idée de Nicolas.} Notre pipeline commence par \emph{séparer} (graines puis découpage),
+\textbf{L'idée de Nicolas.} Notre pipeline commence par \emph{séparer} (un morceau par cœur),
 ce qui coupe parfois un os en plusieurs morceaux. Il proposait de commencer plutôt par
 \emph{fusionner}. On ajoute donc un bloc : sur chaque coupe clé, avant de faire les boîtes, on
 recolle les morceaux voisins qui appartiennent sans doute au même os.
@@ -711,7 +791,7 @@ os qui se touchent\fg. On recolle d'abord la paire la plus sûre, on recalcule, 
 
 \textbf{Comment on l'a testé.} D'abord au diagnostic des boîtes : presque rien (47,7~\% à 48,2~\% de
 bonnes boîtes), car chaque os recollé en mélange un autre. Mais dans le pipeline complet, la
-même idée rapporte 6 os, et moins d'os coupés. Seuils essayés : 0,4 et 0,6 ; 0,6 retenu.
+même idée rapporte 6 os, et moins d'os coupés. Seuils essayés : 0,4 (59 os) et 0,6 (60 os) ; 0,6 retenu.
 
 \bilan{4}{5}{54}{60}{19}{16}{27}{26}
 
@@ -766,9 +846,10 @@ découpe l'objet entre ces cœurs. On ne garde la découpe que si chaque morceau
 \end{tikzpicture}
 \end{minipage}
 
-\textbf{Comment on l'a testé.} 24 réglages, puis 18 autour du meilleur : de 61 à 64 os pour toute
-une plage de seuils (0,2 à 0,5). Ce n'est pas un réglage chanceux. Ensuite, le pipeline complet
-en \textbf{une seule commande} sur R1 et R2 redonne exactement 69.
+\textbf{Comment on l'a testé.} D'abord seule, sur la version 4 (54 os) : 24 réglages, puis 18
+autour du meilleur, donnent de 60 à 64 os pour toute une plage de seuils (0,2 à 0,5). Ce n'est
+pas un réglage chanceux. Ajoutée à la version 5 : 69. Enfin, le pipeline complet lancé en
+\textbf{une seule commande} sur R1 et R2 redonne exactement 69.
 
 \bilan{5}{6}{60}{69}{16}{17}{26}{18}
 
@@ -812,7 +893,7 @@ pipeline complet de la version 6, avec \textbf{deux graines} quand c'était poss
 
 \begin{itemize}
   \item \textbf{Petit U-Net de zéro : 75 et 72} (73,5 en moyenne). À égalité avec le ResNet
-        ImageNet (73), mais il varie moins, coupe moins d'os et il est bien plus léger.
+        ImageNet (73), mais il coupe un peu moins d'os et il est bien plus léger.
   \item \textbf{Le ResNet34 de zéro}, utilisé depuis la version 2, est le moins bon (69 et 61) :
         sa graine 0 avait eu de la chance.
   \item C'est le petit U-Net de l'équipe : \textbf{l'architecture était bonne, il lui manquait
@@ -869,10 +950,10 @@ le réseau a déjà vu toutes les images ; il faudrait les autres urnes de Nicol
 \end{center}
 
 \begin{retenir}
-De 23 à 75 os retrouvés sur 134 (×3,3). Trois sauts comptent plus que les autres :
-\textbf{apprendre sur le GT plein} (+12), \textbf{séparer les objets mélangés} (+9) et
-\textbf{fusionner avec des interdictions} (+7). Les os coupés sont revenus à 15 ; les objets
-mélangés (17) restent le point faible.
+De 23 à 75 os retrouvés sur 134 (×3,3). Les plus gros sauts : \textbf{apprendre sur le GT
+plein} (+12), \textbf{séparer les objets mélangés} (+9), puis \textbf{la fusion} (+7 avec les
+interdictions, +7 en la re-réglant). Au départ, peu d'os étaient coupés parce que tout était
+collé ; aujourd'hui on en coupe 15. Les objets mélangés (17) restent le point faible.
 \end{retenir}
 
 \subsection*{Ce qui a été essayé et abandonné}
@@ -929,5 +1010,46 @@ Brique & Ce qui a été décidé & État\\
 \hspace*{2em}--pre-merge 0.6 --cannot-gap 10 --merge-iou 0.3 --merge-contain 1.1 --split 0.3\\
 \hspace*{2em}--unet runs/proposer640/models/unet\_plein.pt}\par
 Chiffres du document : {\footnotesize\ttfamily python -m funeria.proposer.parcours}}
+
+
+% ======================================================================
+\clearpage
+\section{Fiche mémo : les mots en une ligne}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\linewidth}{>{\bfseries}l >{\raggedright\arraybackslash}X}
+\toprule
+Mot & \textbf{Ce que ça veut dire}\\
+\midrule
+\textcolor{fBlue}{Coupe} & Une image 2D du scanner ; le volume est une pile de 640 coupes.\\
+\textcolor{fBlue}{Voxel} & Un pixel en 3D.\\
+\textcolor{fBlue}{R1, R2, R3} & Trois cubes de test pris dans l'urne. R1 et R2 pour régler, R3 pour le chiffre final.\\
+\textcolor{fBlue}{GT (vérité terrain)} & L'annotation faite à la main, os par os.\\
+\textcolor{fBlue}{GT brut / GT plein} & L'annotation avec les trous des os spongieux / la même avec les trous bouchés.\\
+\textcolor{fBlue}{Fermeture} & L'opération qui bouche les trous à l'intérieur de chaque os (rayon 3).\\
+\textcolor{fBlue}{IoU} & Volume commun ÷ volume des deux réunis ; 0 : rien en commun, 1 : identiques.\\
+\textcolor{fBlue}{Os retrouvé} & Un gros os (≥ 1000 voxels) recouvert par un objet avec une IoU ≥ 0,5.\\
+\textcolor{fBlue}{Os coupé} & Un os rendu en plusieurs objets.\\
+\textcolor{fBlue}{Objet mélangé} & Un objet qui recouvre au moins 20~\% de deux os ou plus.\\
+\textcolor{fBlue}{U-Net} & Le réseau qui repère les os et leurs cœurs, sur une coupe sur 8.\\
+\textcolor{fBlue}{Encodeur, ResNet34} & La partie du réseau qui \og lit\fg{} l'image ; ResNet34 est un encodeur plus profond.\\
+\textcolor{fBlue}{ImageNet} & Une grande banque de photos ; un réseau \og pré-entraîné ImageNet\fg{} l'a déjà apprise.\\
+\textcolor{fBlue}{Cœur} & Sortie du U-Net : forte au centre d'un os, faible au contact entre deux os.\\
+\textcolor{fBlue}{Coupe clé} & Une coupe sur 8, où l'on pose les boîtes.\\
+\textcolor{fBlue}{Boîte, prompt} & Le rectangle donné à SAM2 pour lui dire quel objet dessiner.\\
+\textcolor{fBlue}{SAM2} & Le modèle de Meta qui dessine un objet et le suit de coupe en coupe.\\
+\textcolor{fBlue}{Propagation} & SAM2 qui suit l'objet sur les 8 coupes au-dessus et en dessous.\\
+\textcolor{fBlue}{Fusion} & Recoller en un seul objet les copies d'un même os.\\
+\textcolor{fBlue}{Interdiction} & Deux morceaux vus séparés sur une même coupe ne peuvent pas être recollés.\\
+\textcolor{fBlue}{Pré-fusion} & Recoller les morceaux d'un même os sur la coupe clé, avant SAM2.\\
+\textcolor{fBlue}{Séparation 3D} & Recouper après SAM2 un objet qui contient plusieurs cœurs d'os.\\
+\textcolor{fBlue}{Graine} & Le tirage au hasard du départ d'un entraînement ; deux graines = deux essais.\\
+\textcolor{fBlue}{Plafond} & Le score si une étape était parfaite ; dit où il reste à gagner.\\
+\textcolor{fBlue}{Diagnostic} & Une mesure rapide d'une seule étape, sans tout relancer.\\
+\textcolor{fBlue}{LoRA} & Une façon légère d'entraîner SAM2 sur nos données (brique 3, équipe).\\
+\bottomrule
+\end{tabularx}
+\end{center}
 
 \end{document}

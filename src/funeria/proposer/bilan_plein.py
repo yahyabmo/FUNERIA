@@ -3,7 +3,7 @@
 python -m funeria.proposer.bilan_plein unet_p8_box_cl10_brique4 unet_p8_box_cl10_b2_imagenet
 
 Chaque nom est un dossier runs/proposer640/<région>/<nom>/ écrit par run_stride (labels.npy,
-result.json). Scores sur les coupes hors coupes clés, comme partout ailleurs. R3 refusée.
+result.json). Os comptés en 3D sur toute la région (coupes clés comprises), comme dans run_stride. R3 refusée.
 """
 from __future__ import annotations
 import argparse

@@ -88,7 +88,7 @@ def main():
     ax.set_xticks(x, ticks, fontsize=12)
     ax.set_ylim(0, 100)
     ax.set_ylabel(f"os retrouvés sur R1 + R2 (GT plein, sur {large})", fontsize=11)
-    ax.set_title("Brique 4 : gestion des labels (IoU ≥ 0,5, coupes de test)", fontsize=14)
+    ax.set_title("Brique 4 : gestion des labels (IoU ≥ 0,5, os comptés en 3D sur toute la région)", fontsize=14)
     ax.spines[["top", "right"]].set_visible(False)
     ax.grid(axis="y", alpha=0.25)
     ax.set_axisbelow(True)
