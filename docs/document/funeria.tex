@@ -39,10 +39,11 @@
 \setlist[itemize]{leftmargin=1.45em,itemsep=0.16em,topsep=0.25em}
 \captionsetup{font=small,labelfont=bf,justification=centering}
 \captionsetup[figure]{font={small,sf},labelfont={bf,sf}}
-\titleformat{\section}{\Large\bfseries\color{darkgray}}{\thesection}{0.7em}{}
-\titleformat{\subsection}{\large\bfseries\color{darkgray}}{\thesubsection}{0.65em}{}
-\titlespacing*{\section}{0pt}{0.9em}{0.35em}
-\titlespacing*{\subsection}{0pt}{0.65em}{0.22em}
+\titleformat{\section}{\sffamily\Large\bfseries\color{mainblue}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\sffamily\large\bfseries\color{darkgray}}{\thesubsection}{0.5em}{}
+\newcommand{\sectionbreak}{\clearpage}
+\titlespacing*{\section}{0pt}{0pt}{0.6em}
+\titlespacing*{\subsection}{0pt}{0.9em}{0.3em}
 \pagestyle{fancy}
 \fancyhf{}
 \lhead{\small FUNERIA -- Segmentation des os de l'urne SP141}
@@ -91,12 +92,13 @@
 
 \begin{document}
 \renewcommand{\contentsname}{Table des matières}
+\renewcommand{\cfttoctitlefont}{\sffamily\Large\bfseries\color{mainblue}}
 \renewcommand{\refname}{Références}
 \renewcommand{\tablename}{Tableau}
 
 \begin{titlepage}
 \thispagestyle{empty}
-\centering
+\centering\sffamily
 \vspace*{0.2cm}
 \begin{minipage}[c]{0.5\textwidth}
   \includegraphics[height=1.9cm]{logo-enseirb.png}

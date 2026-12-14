@@ -2,7 +2,46 @@
 
 Le pipeline final traite le volume en deux temps. Un U-Net repère les os sur les coupes clés et en déduit une boîte par os ; SAM2 dessine chaque os à partir de sa boîte et le propage dans l'épaisseur. Les morceaux obtenus sont ensuite assemblés en objets 3D.
 
-\pipeline{0}
+\subsection{Du pipeline de l'équipe au pipeline final}
+
+Le pipeline de l'équipe avait déjà cette forme : un petit U-Net appris sur la vérité terrain brute, une boîte par fragment trouvé sur les coupes clés, SAM2, puis une fusion simple. Cette fusion recollait deux objets s'ils se touchaient sur une coupe clé, ou s'ils se recouvraient assez (IoU $\geq$ 0,5, ou l'un contenu à 80~\% dans l'autre), et cela en chaîne : si A recouvre B et B recouvre C, alors A, B et C deviennent un seul objet. Des os différents finissaient ainsi collés ; ces chaînes contenaient 54~\% du volume prédit.
+
+Le travail a changé ce qui se passe dans les blocs et en a ajouté deux, la pré-fusion et la séparation 3D (en bleu ci-dessous).
+
+\pipelinetrois{4}{7}{0}
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.28}
+\small
+\begin{tabularx}{\linewidth}{>{\bfseries}l >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X}
+\toprule
+Étape & Pipeline de l'équipe & Pipeline final\\
+\midrule
+U-Net des invites & Petit U-Net appris sur la vérité terrain brute & Même architecture, appris sur la vérité terrain pleine\\
+Pré-fusion & Aucune & Regroupement hiérarchique des instances voisines\\
+SAM2 & Invites en boîtes & Inchangé\\
+Fusion & En chaîne : contact, IoU $\geq$ 0,5 ou inclusion à 80~\% & Interdictions entre instances vues séparées, IoU $\geq$ 0,3, de la plus sûre à la moins sûre\\
+Séparation 3D & Aucune & Par les cœurs, puis le long des frontières prédites par un second U-Net\\
+Raccord en Z & Aucun & Réunit deux objets qui se passent le relais d'une coupe à la suivante\\
+\midrule
+Os retrouvés, R1 et R2 & 23 sur 134 & \textbf{80 sur 134}\\
+Os propres en 3D, R1 et R2 & 19 & \textbf{46}\\
+VOI merge, R1 et R2 & 3,13 & \textbf{1,06}\\
+Os retrouvés, R3 & 11 sur 42 & \textbf{26 sur 42}\\
+\bottomrule
+\end{tabularx}
+\caption{Le pipeline de l'équipe et le pipeline final, étape par étape.}
+\end{table}
+
+\begin{figure}[H]\sffamily
+\centering
+\begin{minipage}{0.4\linewidth}\centering{\small\bfseries\color{midgray} Pipeline de l'équipe}\\[2pt]\includegraphics[width=\linewidth]{equipe_r1.png}\end{minipage}\hspace{0.04\linewidth}
+\begin{minipage}{0.4\linewidth}\centering{\small\bfseries\color{mainblue} Pipeline final}\\[2pt]\includegraphics[width=\linewidth]{finale_r1.png}\end{minipage}
+\caption{Même coupe de R1, une couleur par objet. À gauche, de longues chaînes traversent plusieurs os ; à droite, chaque os a son propre objet. Une vidéo fait défiler les 128 coupes de la région.}
+\end{figure}
+
+\subsection{Les étapes du pipeline final}
 
 \begin{figure}[H]\sffamily
 \centering
@@ -25,8 +64,6 @@ Le pipeline final traite le volume en deux temps. Un U-Net repère les os sur le
 \end{tikzpicture}
 \caption{Les étapes du pipeline sur la région R1. Les images 1 à 5 montrent une coupe clé, l'image 6 une coupe voisine sans invite.}
 \end{figure}
-
-Réglages retenus à chaque étape :
 
 \begin{table}[H]
 \centering
