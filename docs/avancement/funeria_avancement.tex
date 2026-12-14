@@ -105,6 +105,12 @@ briques : les données d'apprentissage, le modèle qui génère les prompts, l'a
 gestion des labels, et la cohérence des os en 3D.
 
 \begin{center}
+\begin{minipage}{0.3\linewidth}\centering{\small\bfseries\color{fMuted} Pipeline de départ}\\[2pt]\includegraphics[width=\linewidth]{equipe_r1.png}\end{minipage}\hspace{0.04\linewidth}
+\begin{minipage}{0.3\linewidth}\centering{\small\bfseries\color{fBlue} Pipeline final}\\[2pt]\includegraphics[width=\linewidth]{finale_r1.png}\end{minipage}\\[2pt]
+{\scriptsize\color{fMuted} Même coupe de test de R1, une couleur par objet : à gauche, de longues chaînes traversent plusieurs os ; à droite, chaque os a son propre objet.}
+\end{center}
+
+\begin{center}
 \begin{tikzpicture}
 \begin{axis}[ybar,bar width=10mm,width=16.4cm,height=5.3cm,ymin=0,ymax=158,
     symbolic x coords={v0,v1,v2,v3,v4,v5,v6,v7,v8},xtick=data,
@@ -574,8 +580,8 @@ Pipeline de départ & 10 & 11 & 0 & 2 & 2,23\\
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.92\linewidth]{equipe_vs_finale.png}\\[2pt]
-{\small\color{fMuted}\hspace*{0.05\linewidth}Pipeline de départ\hfill Pipeline final\hspace*{0.12\linewidth}}
+\begin{minipage}{0.4\linewidth}\centering{\small\bfseries\color{fMuted} Pipeline de départ}\\[2pt]\includegraphics[width=\linewidth]{equipe_r1.png}\end{minipage}\hspace{0.04\linewidth}
+\begin{minipage}{0.4\linewidth}\centering{\small\bfseries\color{fBlue} Pipeline final}\\[2pt]\includegraphics[width=\linewidth]{finale_r1.png}\end{minipage}
 \caption{Même coupe de test de R1, vue dans napari. À gauche, de longues chaînes traversent
 plusieurs os ; à droite, chaque os a son propre objet. La vidéo qui fait défiler les 128 coupes
 accompagne ce document.}
