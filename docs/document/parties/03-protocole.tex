@@ -1,33 +1,16 @@
-\section{Protocole d'évaluation}
+\section{Protocole d'évaluation}\label{sec:protocole}
 
-Avant de modifier le pipeline, il fallait savoir mesurer ce qu'une modification apporte, sans se tromper sur un gain dû au hasard ou à un réglage trop ajusté. Cette section fixe les régions d'essai, les mesures et les règles de comparaison.
+\textbf{Régions.} Trois cubes de 128 $\times$ 320 $\times$ 320 voxels sont tirés de l'urne (grille $640^3$). \textbf{R1 et R2} servent à comparer les variantes et à choisir les réglages (134 gros os). \textbf{R3} est réservée au contrôle final : elle n'a servi à aucun choix et n'a été mesurée qu'une seule fois, avec le pipeline figé (42 gros os). Les réseaux n'apprennent jamais sur ces régions, ni sur une marge de 16 voxels autour.
 
-\subsection{Trois régions de l'urne}
+\textbf{Référence.} Les chiffres sont comptés contre la \textbf{vérité terrain pleine} : pour chaque os pris séparément et sur chaque coupe, une fermeture de rayon 3 puis un remplissage des trous. Deux os distincts ne fusionnent jamais. Le scanner donné en entrée reste brut.
 
-Trois cubes de 128 $\times$ 320 $\times$ 320 voxels sont tirés de l'urne.
+\textbf{Mesures}, comptées en 3D sur toute la région, pour les gros os (au moins 1000 voxels) :
 \begin{itemize}
-  \item \textbf{R1 et R2} servent à comparer les variantes et à choisir les réglages. Elles comptent ensemble 134 gros os.
-  \item \textbf{R3} est réservée au contrôle final. Elle n'a servi à aucun choix et n'a été mesurée qu'une seule fois, avec le pipeline figé. Elle compte 42 gros os.
-\end{itemize}
-Les réseaux n'apprennent jamais sur ces trois régions, ni sur une marge de 16 voxels autour. Leur validation pendant l'apprentissage se fait sur des blocs de coupes tenus à part.
-
-\subsection{Les mesures}
-
-Toutes les mesures sont comptées en 3D, sur toute la région, et portent sur les \textbf{gros os}, ceux d'au moins 1000 voxels.
-\begin{itemize}
-  \item \textbf{Os retrouvé} : un gros os de la vérité terrain est recouvert par un objet prédit avec une IoU 3D d'au moins 0,5.
-  \item \textbf{Os coupé} : au moins deux objets prédits couvrent chacun 20~\% ou plus de cet os.
-  \item \textbf{Objet mélangé} : un objet prédit couvre 20~\% ou plus d'au moins deux os.
-  \item \textbf{Os propre en 3D} : l'os est retrouvé ; sur chaque coupe, c'est toujours le même objet qui le couvre en majorité ; et cet objet ne couvre pas 20~\% ou plus d'un autre os. C'est la mesure qui traduit le mieux le but du projet.
-  \item \textbf{Changements d'identité} : le nombre de fois où un os change d'objet majoritaire en montant en Z.
-  \item \textbf{Variation d'information (VOI)}, mesure standard en segmentation 3D d'instances, séparée en deux parts : VOI split pour les os découpés, VOI merge pour les objets qui mélangent plusieurs os. Plus elle est basse, mieux c'est.
+  \item \textbf{os retrouvé} : recouvert par un objet prédit avec une IoU 3D d'au moins 0,5 ;
+  \item \textbf{os coupé} : au moins deux objets en couvrent chacun 20~\% ou plus ;
+  \item \textbf{objet mélangé} : un objet couvre 20~\% ou plus d'au moins deux os ;
+  \item \textbf{os propre en 3D} : retrouvé, couvert en majorité par le même objet sur chaque coupe, et cet objet ne couvre pas 20~\% ou plus d'un autre os ;
+  \item \textbf{changements d'identité} : nombre de fois où un os change d'objet majoritaire en montant en Z ; \textbf{VOI split / merge} : variation d'information, part des os découpés et part des objets mélangés.
 \end{itemize}
 
-\subsection{Les règles de comparaison}
-
-\begin{itemize}
-  \item Tout modèle entraîné l'est avec \textbf{deux graines}. D'une graine à l'autre, un même modèle varie jusqu'à 8 os retrouvés ; un écart plus petit n'est pas interprété.
-  \item Un gain n'est retenu que s'il tient sur \textbf{plusieurs réglages voisins}, et non sur un seul.
-  \item Avant de travailler sur une étape, on mesure son \textbf{plafond} : le score qu'on obtiendrait si cette étape était parfaite, en la remplaçant par un oracle tiré de la vérité terrain. Le plafond indique où se trouve la marge de progression.
-  \item Les \textbf{diagnostics rapides}, comme la qualité des boîtes sans SAM2, servent à trier les idées. La décision se prend toujours sur le pipeline complet.
-\end{itemize}
+\textbf{Règles.} Tout modèle est entraîné avec deux graines (un même modèle varie jusqu'à 8 os d'une graine à l'autre). Un gain n'est retenu que s'il tient sur plusieurs réglages voisins. Avant de travailler sur une étape, on mesure son \textbf{plafond}, en la remplaçant par un oracle tiré de la vérité terrain. La décision se prend toujours sur le pipeline complet.

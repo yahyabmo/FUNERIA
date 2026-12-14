@@ -1,10 +1,10 @@
-\section{Conclusion et suite}
+\section{Bilan et suite}
 
-Le projet cherchait à obtenir automatiquement, à partir du scan d'une urne, un os par objet et un objet par os, cohérent d'une coupe à l'autre. Partant d'une version qui retrouvait 23 gros os sur 134, le pipeline final en retrouve 80, et 46 sont propres en 3D. Sur la région de contrôle, jamais utilisée pour les réglages, il passe de 11 à 26 os retrouvés et de 10 à 21 os propres.
+Partant de la version de l'équipe, qui retrouvait 23 gros os sur 134, le pipeline final en retrouve 80, et 46 sont propres en 3D. Sur la région de contrôle, jamais utilisée pour les réglages, il passe de 11 à 26 os retrouvés et de 10 à 21 os propres.
 
 Quelques enseignements dépassent les chiffres. SAM2 n'est pas le facteur limitant : avec de bonnes boîtes, il retrouve 112 os sur 134. Le levier le plus fort a été la cible d'apprentissage du U-Net, et non sa taille ou son pré-entraînement. Séparer les objets qui englobent plusieurs os rapporte plus que de mieux fusionner. Enfin, un os peut être « retrouvé » sans être cohérent en 3D : la cohérence doit être mesurée à part, et c'est elle qui décide de l'utilité du résultat.
 
-Plusieurs suites sont envisagées.
+Suite envisagée :
 \begin{enumerate}
   \item \textbf{Le livrable} : regrouper le code dans un seul dépôt, avec ses dépendances décrites dans un fichier \code{pixi.toml}, et des instructions pour lancer le pipeline sur un nouveau volume sans connaître le code.
   \item \textbf{Vérifier sur les autres axes} : passer aussi le pipeline en faisant défiler Y puis X, et ne garder que ce qui est cohérent sur les trois axes, pour réduire les changements d'identité restants. Le coût est celui de trois passages de SAM2.

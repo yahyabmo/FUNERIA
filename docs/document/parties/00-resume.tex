@@ -1,9 +1,9 @@
 \section*{Résumé}
 \addcontentsline{toc}{section}{Résumé}
 
-L'urne funéraire SP141 a été numérisée par micro-tomographie. Le volume obtenu contient des os mêlés au sédiment et à la paroi de l'urne. Le projet FUNERIA cherche à produire automatiquement un étiquetage où chaque os porte sa propre identité, et la garde d'une coupe à l'autre, de façon à reconstruire des os cohérents en trois dimensions.
+Ce document fait le point sur les quinze derniers jours. Le travail a été découpé en cinq briques : les données d'apprentissage, le modèle qui génère les invites, l'adaptation de SAM2, la gestion des étiquettes et la cohérence des os en 3D.
 
-Nous avons construit un pipeline en deux temps. Un petit U-Net 2,5D, entraîné sur une vérité terrain pleine, repère les os sur des coupes clés et en déduit des boîtes. Ces boîtes servent d'invites à SAM2, qui propage chaque os dans l'épaisseur du volume. Une gestion des labels (fusion sous contraintes, séparation 3D guidée par un second U-Net qui prédit les frontières entre os, raccord en Z) assemble ensuite les morceaux en objets 3D.
+Le pipeline fonctionne en deux temps. Un petit U-Net 2,5D, entraîné sur une vérité terrain pleine, repère les os sur des coupes clés et en déduit des boîtes. Ces boîtes servent d'invites à SAM2, qui propage chaque os dans l'épaisseur du volume. Une gestion des labels (fusion sous contraintes, séparation 3D guidée par un second U-Net qui prédit les frontières entre os, raccord en Z) assemble ensuite les morceaux en objets 3D.
 
 Sur les régions d'essai, le pipeline final retrouve 80 gros os sur 134, contre 23 pour la version initiale de l'équipe, et 46 d'entre eux sont propres en 3D (contre 19). Sur la région réservée au contrôle final, mesurée une seule fois, il retrouve 26 gros os sur 42 contre 11.
 
