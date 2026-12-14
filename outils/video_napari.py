@@ -39,7 +39,7 @@ def same_ids(pred: np.ndarray, gt: np.ndarray) -> np.ndarray:
 
 
 def main(folder: str, out: str, rates: list[int], preds: list[str], gt_col=True,
-         titles=None) -> None:
+         titles=None, zoom=1.0) -> None:
     import napari
     from qtpy.QtWidgets import QApplication
     root, out = Path(folder), Path(out)
@@ -61,6 +61,7 @@ def main(folder: str, out: str, rates: list[int], preds: list[str], gt_col=True,
     viewer.text_overlay.font_size = 13
     viewer.text_overlay.color = "white"
     viewer.reset_view()
+    viewer.camera.zoom *= zoom
     frames = Path(tempfile.mkdtemp(prefix="napari_frames_"))
     z0 = info["crop_zyx"][0][0]
     titles = "   |   ".join(name for name, _ in panels)
@@ -90,7 +91,8 @@ if __name__ == "__main__":
     parser.add_argument("--pred", nargs="+", default=["pipeline.npy"],
                         help="prédictions du dossier, une colonne chacune après le GT")
     parser.add_argument("--titres", nargs="+", help="titre de chaque colonne de prédiction")
+    parser.add_argument("--zoom", type=float, default=1.0, help="agrandissement de la vue")
     parser.add_argument("--sans-gt", action="store_true",
                         help="pas de colonne GT (il sert seulement à accorder les couleurs)")
     a = parser.parse_args()
-    main(a.dossier, a.sortie, a.fps, a.pred, not a.sans_gt, a.titres)
+    main(a.dossier, a.sortie, a.fps, a.pred, not a.sans_gt, a.titres, a.zoom)
