@@ -17,7 +17,7 @@ import argparse
 import json
 import numpy as np
 from ..geometry import Crop
-from ..interactive.volumes import REGIONS, ROOT, load_region
+from ..interactive.volumes import REGIONS, ROOT, URNE, load_region
 from .common import OUT_ROOT, SHAPE, expanded
 from .evaluate import LARGE, overlaps, solid_labels
 
@@ -96,7 +96,7 @@ def main(argv=None):
     else:
         parser.error("--region ou --full")
     export(name, crop, OUT_ROOT / name / args.run, args.full and not args.montrer_r3,
-           ROOT / "runs" / "vue" / (name if not args.full else "urne"))
+           ROOT / "runs" / "vue" / (name if not args.full else (f"urne_{URNE}" if URNE else "urne")))
 
 
 if __name__ == "__main__":

@@ -4,7 +4,7 @@ import numpy as np
 import tifffile
 from scipy import ndimage
 from ..geometry import Crop
-from ..interactive.volumes import REGIONS, ROOT, SOURCES
+from ..interactive.volumes import REGIONS, ROOT, SOURCES, URNE
 
 IMAGE_PATH, LABEL_PATH, SHAPE = SOURCES["640"]
 LOWER, UPPER = 0.0, 235.0       # proche des fenêtres percentile 1-99 des runs zeroshot640
@@ -12,7 +12,7 @@ MARGIN = 16                     # marge (voxels) autour de R1-R3 exclue de l'ent
 CONTEXT = 1                     # coupes voisines de part et d'autre (entrée 2.5D = 3 canaux)
 HOLDOUT = {"R1": list(range(232, 352, 16)), "R2": list(range(72, 192, 16)),
            "R3": list(range(456, 576, 16))}
-OUT_ROOT = ROOT / "runs" / "proposer640"
+OUT_ROOT = ROOT / "runs" / ("proposer640" if not URNE else f"urne_{URNE}")
 REFERENCE = "unet3d_reference"  # run du U-Net seul (instances 3D, toutes coupes), sans SAM2
 
 

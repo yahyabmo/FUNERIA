@@ -2,6 +2,7 @@
 from __future__ import annotations
 from dataclasses import dataclass
 import math
+import os
 from pathlib import Path
 import numpy as np
 import tifffile
@@ -26,6 +27,13 @@ SOURCES = {
     "full": (ROOT / "data/SP141_US2187_dataset_initial.tif",
              ROOT / "data/SP141_US2187_masks.tif", FULL_SHAPE),
 }
+# Autre urne (FUNERIA_URNE=SP402) : data/<urne>_image_*.tif et data/<urne>_masks_*_uint16.tif,
+# déjà mis à l'échelle de la grille 640 de SP141 (même taille de voxel). Sans la variable : SP141.
+URNE = os.environ.get("FUNERIA_URNE")
+if URNE:
+    _image = next((ROOT / "data").glob(f"{URNE}_image_*.tif"))
+    _masks = next((ROOT / "data").glob(f"{URNE}_masks_*_uint16.tif"))
+    SOURCES["640"] = (_image, _masks, tuple(tifffile.TiffFile(_image).series[0].shape))
 WINDOW = {"mode": "percentile", "percentiles": [1, 99], "sample_slices": 16,
           "pixels_per_slice": 65536, "seed": 0}
 
