@@ -167,12 +167,12 @@ coupe par coupe, sans toucher ses voisins.
 \end{frame}
 
 % ---------------------------------------------------------------------------
-\begin{frame}{Point de départ : la version de l'équipe}
+\begin{frame}{Point de départ : la version précédente}
 \begin{columns}[c]
 \begin{column}{0.42\textwidth}
 \centering
 \vue{0.48\linewidth}{GT plein}{gt_plein.png}\hfill
-\vue{0.48\linewidth}{Version de l'équipe}{v0_os.png}\\[2pt]
+\vue{0.48\linewidth}{Version précédente}{v0_os.png}\\[2pt]
 {\tiny\color{fMuted} Coupe de R1, une couleur par objet.}
 \end{column}
 \begin{column}{0.54\textwidth}
@@ -466,12 +466,12 @@ continu retrouve moins d'os : non retenu.}
 \end{frame}
 
 % ---------------------------------------------------------------------------
-\begin{frame}{Pipeline final et pipeline de l'équipe}
+\begin{frame}{Pipeline final et version précédente}
 \centering
 \scriptsize
 \begin{tabular}{>{\bfseries}l p{4.6cm} p{5.6cm}}
 \toprule
-Étape & Version de l'équipe & Pipeline final\\
+Étape & Version précédente & Pipeline final\\
 \midrule
 U-Net des prompts & petit U-Net, GT brut & même architecture, \textbf{GT plein}\\
 Pré-fusion & aucune & regroupement hiérarchique (seuil relatif 0,6)\\
@@ -486,7 +486,7 @@ Raccord en Z & aucun & réunit deux objets qui se passent le relais\\
 \begin{tikzpicture}
 \begin{axis}[ybar,bar width=6.5mm,width=13.5cm,height=3.9cm,ymin=0,ymax=150,
     symbolic x coords={v0,v1,v2,v3,v4,v5,v6,v7,v8},xtick=data,
-    xticklabels={{Équipe},{Interdictions},{ResNet34},{GT plein},{Fusion\\revue},{Pré-fusion},{Séparation\\3D},{Petit\\U-Net},{Frontières\\+ raccord}},
+    xticklabels={{Version\\précédente},{Interdictions},{ResNet34},{GT plein},{Fusion\\revue},{Pré-fusion},{Séparation\\3D},{Petit\\U-Net},{Frontières\\+ raccord}},
     xticklabel style={align=center,font=\tiny},ylabel={\tiny os retrouvés, R1 + R2},
     yticklabel style={font=\tiny},axis lines*=left,ymajorgrids,grid style={fMuted!15},
     nodes near coords,nodes near coords style={font=\tiny\bfseries},enlarge x limits=0.06]
@@ -508,7 +508,7 @@ Raccord en Z & aucun & réunit deux objets qui se passent le relais\\
 \scriptsize
 \begin{tabular}{lcc}
 \toprule
-R1 + R2 (134 gros os) & Équipe & Final\\
+R1 + R2 (134 gros os) & Précédente & Final\\
 \midrule
 Os retrouvés & 23 & \textbf{80}\\
 Os propres en 3D & 19 & \textbf{46}\\
@@ -519,7 +519,7 @@ VOI merge & 3,13 & \textbf{1,06}\\
 \vspace{0.6em}
 \begin{tabular}{lcc}
 \toprule
-\textcolor{cR3}{\textbf{R3}} (42 gros os), une mesure & Équipe & Final\\
+\textcolor{cR3}{\textbf{R3}} (42 gros os), une mesure & Précédente & Final\\
 \midrule
 Os retrouvés & 11 & \textbf{26}\\
 Os propres en 3D & 10 & \textbf{21}\\
@@ -530,7 +530,7 @@ VOI merge & 2,23 & \textbf{0,50}\\
 \end{column}
 \begin{column}{0.48\textwidth}
 \centering
-\vue{0.48\linewidth}{Version de l'équipe}{equipe_r1.png}\hfill
+\vue{0.48\linewidth}{Version précédente}{equipe_r1.png}\hfill
 \vue{0.48\linewidth}{\color{fBlue}Pipeline final}{finale_r1.png}\\[2pt]
 {\tiny\color{fMuted} Même coupe de R1 (napari). À gauche, de longues chaînes traversent
 plusieurs os ; à droite, chaque os a son propre objet.}
@@ -558,7 +558,7 @@ que doubler : le gain ne tient pas à un ajustement sur R1 et R2.}
         116 manqués.
   \item Les U-Net ont appris sur le reste de cette urne : ce chiffre est optimiste. Le chiffre
         de référence reste celui de R3.
-  \item Deux vidéos napari font défiler les coupes : R1 (équipe et final côte à côte) et
+  \item Deux vidéos napari font défiler les coupes : R1 (version précédente et finale côte à côte) et
         l'urne entière.
 \end{itemize}
 \end{column}
