@@ -1,0 +1,649 @@
+% Présentation FUNERIA -- jalon 2 du projet semestriel : du U-Net + SAM2 au pipeline final.
+% Thème et palette repris des présentations du 8 et du 13 novembre (metropolis, fBlue...).
+% Chiffres : SUITE_DU_PROJET.md, docs/brique*_*.md, runs/proposer640/ et runs/urne_SP402/ (deepeirb).
+% Images : docs/parcours/img, docs/avancement/img, figures/ (urne SP402, tirées de la vidéo napari).
+% Compilation : ./build.sh
+\documentclass[aspectratio=169,10pt]{beamer}
+
+\usetheme[progressbar=frametitle,numbering=fraction,sectionpage=none]{metropolis}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[french]{babel}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,shapes.geometric,decorations.pathreplacing,fit}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18,/pgf/number format/use comma,/pgf/number format/1000 sep={}}
+\graphicspath{{figures/}{../parcours/img/}{../avancement/img/}}
+
+% Palette et encadrés repris des présentations précédentes
+\definecolor{fBlue}{HTML}{2A6EB2}
+\definecolor{fInk}{HTML}{23373B}
+\definecolor{fAlert}{HTML}{B24A2A}
+\definecolor{fBg}{HTML}{FAFAFA}
+\definecolor{fMuted}{HTML}{5D6B78}
+\definecolor{fLight}{HTML}{EAF0F6}
+\definecolor{cA}{HTML}{2366A5}
+\definecolor{cB}{HTML}{147D75}
+\definecolor{cC}{HTML}{B4484D}
+\definecolor{cR1}{HTML}{7656A1}
+\definecolor{cR2}{HTML}{147D75}
+\definecolor{cR3}{HTML}{AE671A}
+
+\setbeamercolor{normal text}{fg=fInk,bg=fBg}
+\setbeamercolor{frametitle}{bg=fBlue,fg=white}
+\setbeamercolor{alerted text}{fg=fAlert}
+\setbeamercolor{progress bar}{fg=fBlue!60,bg=fBlue!15}
+\setbeamercolor{block title}{bg=fLight,fg=fInk}
+\setbeamercolor{block body}{bg=fLight!50,fg=fInk}
+\setbeamerfont{frametitle}{size=\large,series=\bfseries}
+\setbeamerfont{block title}{series=\bfseries}
+
+\newcommand{\source}[1]{%
+  \begin{tikzpicture}[remember picture,overlay]
+    \node[anchor=south west,inner sep=0pt,text=fMuted,font=\tiny]
+      at ($(current page.south west)+(0.45cm,0.2cm)$) {#1};
+  \end{tikzpicture}}
+\newcommand{\retenir}[1]{%
+  \begin{tikzpicture}
+    \node[fill=fLight,text width=0.955\textwidth,inner sep=5pt,align=left,font=\small]
+      (r) {\textbf{À retenir.} #1};
+    \draw[fBlue,line width=2pt] (r.north west) -- (r.south west);
+  \end{tikzpicture}}
+\tikzset{arr/.style={-{Stealth[length=2mm]},fBlue,thick},
+         etape/.style={draw=fBlue,fill=white,rounded corners=2pt,align=center},
+         note/.style={text=fMuted,align=left,font=\tiny}}
+% Image avec un titre au-dessus
+\newcommand{\vue}[3]{\begin{minipage}[t]{#1}\centering{\scriptsize\bfseries #2}\\[1pt]
+  \includegraphics[width=\linewidth]{#3}\end{minipage}}
+
+\title{FUNERIA -- Segmentation des os dans une urne funéraire}
+\subtitle{Jalon 2 : du pipeline U-Net + SAM2 à des os cohérents en 3D}
+\author{ARNOUD Florian,BEL HAJJAM Yahya,OFFREDO Noe}
+
+\begin{document}
+
+\maketitle
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Rappel du jalon 1}
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+\footnotesize
+\begin{itemize}\setlength{\itemsep}{0.3em}
+  \item Objectif : un \textbf{masque 3D et un numéro (ID) par os} dans le scanner de
+        l'urne SP141\_US2187, annotée os par os.
+  \item \textbf{SAM2.1 sans entraînement}, guidé par des clics tirés de l'annotation :
+        Dice médian par os de 0,56 à 0,64 en R2 et R3, environ 0,20 en R1 (os serrés).
+  \item \textbf{SAM2.1 en découverte automatique} : 10 à 16\,\% des gros os retrouvés.
+  \item Conclusion : SAM2 sait \alert{suivre} un os d'une coupe à l'autre, mais ne sait
+        pas \alert{où} il se trouve.
+\end{itemize}
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{block}{Depuis le jalon 1}
+\footnotesize
+\begin{enumerate}\setlength{\itemsep}{0.2em}
+  \item Un \textbf{U-Net} appris sur l'urne pose les prompts de SAM2 (pipeline U-Net + SAM2).
+  \item Le pipeline est amélioré en \textbf{cinq briques}, mesurées une à une.
+  \item Un nouveau critère : des os \textbf{cohérents en 3D}.
+  \item Un premier essai sur une \textbf{seconde urne}, SP402.
+\end{enumerate}
+\end{block}
+\end{column}
+\end{columns}
+\vspace{0.6em}
+\retenir{Le jalon 1 a montré qu'il manquait un détecteur d'os pour placer les prompts. Le
+jalon 2 construit ce détecteur, puis tout ce qu'il faut autour pour obtenir un objet par os.}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Le pipeline U-Net + SAM2}
+\centering
+\begin{tikzpicture}[font=\scriptsize,
+    pas/.style={etape,text width=2.0cm,minimum height=1.3cm}]
+  \node[pas] (s1) at (0,0) {\textbf{1. U-Net 2.5D}\\sur 1 coupe sur 8\\os + \og cœur\fg{}};
+  \node[pas] (s2) at (2.55,0) {\textbf{2. Instances}\\graines du cœur\\(watershed)};
+  \node[pas] (s3) at (5.1,0) {\textbf{3. Une boîte}\\par instance\\= prompt SAM2};
+  \node[pas] (s4) at (7.65,0) {\textbf{4. SAM2 vidéo}\\propagation sur\\$\pm 8$ coupes};
+  \node[pas] (s5) at (10.2,0) {\textbf{5. Assemblage}\\des morceaux\\1 os = 1 ID};
+  \foreach \a/\b in {s1/s2,s2/s3,s3/s4,s4/s5} \draw[arr] (\a) -- (\b);
+\end{tikzpicture}
+
+\vspace{0.6em}
+\begin{tikzpicture}[im/.style={inner sep=0pt},
+  num/.style={circle,fill=fBlue,text=white,font=\tiny\bfseries,inner sep=1pt,minimum size=3.6mm},
+  ct/.style={font=\tiny,align=center,text width=2.0cm,text=fMuted}]
+  \foreach \f/\t [count=\i] in {pipe_scanner/Coupe clé,pipe_os/U-Net : os,pipe_coeur/U-Net : cœur,
+      pipe_instances/Instances,pipe_boites/Boîtes données à SAM2,v7_os/{Coupe voisine, résultat}}{
+    \node[im] (n\i) at (\i*2.2,0) {\includegraphics[width=2.0cm]{\f.png}};
+    \node[num] at ($(n\i.north west)+(0.2,-0.2)$) {\i};
+    \node[ct,below=0.5mm of n\i] {\t};}
+\end{tikzpicture}
+
+\vspace{0.4em}
+\retenir{Le U-Net dit où sont les os, SAM2 en fait des objets 3D. Tout le travail du jalon
+porte sur ce qui se passe dans chacun de ces blocs, et sur la façon d'assembler les morceaux.}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Évaluation : régions, référence et mesures}
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+\footnotesize
+\textbf{Régions} (cubes de 128 coupes de $320\times320$, grille $640^3$) :
+\begin{itemize}\setlength{\itemsep}{0.15em}
+  \item \textcolor{cR1}{\textbf{R1}} et \textcolor{cR2}{\textbf{R2}} : choix des réglages, 134 gros os ;
+  \item \textcolor{cR3}{\textbf{R3}} : contrôle final, \alert{mesurée une seule fois}, pipeline figé, 42 gros os.
+\end{itemize}
+\textbf{Référence : le GT plein.} Chaque os est fermé (rayon 3) puis ses trous sont bouchés,
+coupe par coupe, sans toucher ses voisins.
+
+\vspace{0.4em}
+\centering
+\vue{0.31\linewidth}{Scanner}{scanner.png}\hfill
+\vue{0.31\linewidth}{GT brut}{gt_brut.png}\hfill
+\vue{0.31\linewidth}{GT plein}{gt_plein.png}
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{block}{Mesures, en 3D sur toute la région}
+\footnotesize
+\begin{itemize}\setlength{\itemsep}{0.15em}
+  \item \textbf{Os retrouvé} : IoU 3D $\geq 0{,}5$ avec un gros os ($\geq 1000$ voxels).
+  \item \textbf{Os coupé} : $\geq 2$ objets en couvrent chacun $\geq 20\,\%$.
+  \item \textbf{Objet mélangé} : couvre $\geq 20\,\%$ de $\geq 2$ os.
+  \item \textbf{Os propre en 3D} : retrouvé, \alert{même objet sur toutes ses coupes},
+        sans déborder sur un autre os.
+  \item \textbf{VOI merge} : mesure standard des mélanges (plus bas = mieux).
+\end{itemize}
+\end{block}
+\footnotesize
+\textbf{Règles} : deux graines par modèle ; un gain doit tenir sur des réglages voisins ;
+\textbf{plafond} (étape remplacée par un oracle) avant de travailler sur une étape.
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Point de départ : la version de l'équipe}
+\begin{columns}[c]
+\begin{column}{0.42\textwidth}
+\centering
+\vue{0.48\linewidth}{GT plein}{gt_plein.png}\hfill
+\vue{0.48\linewidth}{Version de l'équipe}{v0_os.png}\\[2pt]
+{\tiny\color{fMuted} Coupe de R1, une couleur par objet.}
+\end{column}
+\begin{column}{0.54\textwidth}
+\footnotesize
+\begin{itemize}\setlength{\itemsep}{0.3em}
+  \item Petit U-Net appris sur le \textbf{GT brut}, une boîte par fragment, SAM2.
+  \item Assemblage \textbf{en chaîne} : deux objets sont réunis s'ils se touchent ou se
+        recouvrent (IoU $\geq 0{,}5$ ou inclusion à 80\,\%) ; si A touche B et B touche C,
+        A, B et C ne font plus qu'un.
+  \item \textbf{23 gros os retrouvés sur 134} (R1 + R2), \textbf{19 propres en 3D}.
+  \item Peu d'objets mélangés en nombre, mais ce sont des \alert{chaînes géantes} :
+        elles contiennent 54\,\% du volume prédit.
+\end{itemize}
+\end{column}
+\end{columns}
+\vspace{0.6em}
+\retenir{Le principe tient, mais l'assemblage colle des os différents entre eux. Nous avons
+organisé la suite en cinq briques, chacune portant sur une partie du pipeline.}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Brique 1 : les données d'apprentissage du U-Net}
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[xbar,bar width=4mm,width=5.6cm,height=3.0cm,xmin=0,xmax=140,
+    symbolic y coords={plein,brut},ytick=data,yticklabels={GT plein,GT brut},
+    yticklabel style={font=\scriptsize},nodes near coords,nodes near coords style={font=\scriptsize\bfseries},
+    axis lines*=left,xticklabel style={font=\tiny},enlarge y limits=0.5,
+    title={\scriptsize\bfseries Plafond de SAM2 (boîtes parfaites)}]
+  \addplot[fill=cR3!80,draw=none] coordinates {(112,plein) (49,brut)};
+\end{axis}
+\end{tikzpicture}
+
+\begin{tikzpicture}
+\begin{axis}[xbar,bar width=3.5mm,width=5.6cm,height=3.2cm,xmin=0,xmax=60,
+    symbolic y coords={c,a},ytick=data,yticklabels={appris sur GT plein,appris sur GT brut},
+    yticklabel style={font=\scriptsize},nodes near coords={\pgfmathprintnumber{\pgfplotspointmeta}\,\%},
+    nodes near coords style={font=\scriptsize\bfseries},axis lines*=left,
+    xticklabel style={font=\tiny},enlarge y limits=0.5,
+    title={\scriptsize\bfseries Boîtes correctes sur les coupes clés}]
+  \addplot[fill=fBlue!75,draw=none] coordinates {(48,c) (8,a)};
+\end{axis}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.48\textwidth}
+\footnotesize
+\begin{itemize}\setlength{\itemsep}{0.3em}
+  \item \textbf{SAM2 n'est pas le facteur limitant} : avec des boîtes parfaites, il retrouve
+        112 os sur 134.
+  \item \textbf{Les boîtes sont mauvaises} : appris sur le GT brut, le U-Net reproduit les
+        cavités des os spongieux et les découpe. 8\,\% des boîtes encadrent un os entier.
+  \item \textbf{Choix} : le U-Net apprend sur le \textbf{GT plein}, le scanner d'entrée reste brut.
+\end{itemize}
+\vspace{0.3em}
+\centering
+\vue{0.3\linewidth}{GT plein}{gt_plein.png}\hfill
+\vue{0.3\linewidth}{U-Net brut}{v2_os.png}\hfill
+\vue{0.3\linewidth}{U-Net plein}{v3_os.png}
+\end{column}
+\end{columns}
+\vspace{0.3em}
+\retenir{Plus gros gain obtenu par un seul changement : de 35 à 47 os retrouvés.}
+\source{Boîtes correctes : IoU de boîte $\geq 0{,}7$, 539 sections d'os des coupes clés de R1 et R2.}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Brique 2 : le modèle qui génère les prompts}
+\centering
+\begin{tikzpicture}
+\begin{axis}[ybar,bar width=5mm,width=13.5cm,height=4.3cm,ymin=0,ymax=90,area legend,
+    symbolic x coords={a,b,c,d,e,f},xtick=data,
+    xticklabels={{ResNet34\\de zéro},{ResNet34\\ImageNet},{ResNet34 ImageNet\\2 étages gelés},
+                 {ResNet34\\auto-supervisé},{Petit U-Net\\auto-supervisé},{\textbf{Petit U-Net}\\\textbf{de zéro}}},
+    xticklabel style={align=center,font=\tiny},ylabel={\scriptsize os retrouvés (sur 134)},
+    yticklabel style={font=\tiny},axis lines*=left,ymajorgrids,grid style={fMuted!15},
+    nodes near coords,nodes near coords style={font=\tiny\bfseries},
+    legend style={font=\tiny,draw=none,at={(0.5,1.02)},anchor=south},legend columns=2,
+    enlarge x limits=0.09]
+  \addplot[fill=cA,draw=none] coordinates {(a,69) (b,71) (c,70) (d,67) (e,57) (f,75)};
+  \addplot[fill=cA!40,draw=none] coordinates {(a,61) (b,75) (e,58) (f,72)};
+  \legend{graine 0,graine 1}
+\end{axis}
+\end{tikzpicture}
+
+\vspace{0.2em}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{Retenu : le petit U-Net appris de zéro}
+\scriptsize
+73,5 os en moyenne sur deux graines, à égalité avec le ResNet34 ImageNet (73), avec moins
+d'os coupés et de mélanges, un réseau bien plus léger et aucun poids extérieur.
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{Essayé sans gain}
+\scriptsize
+Plus de capacité ou de contexte (ResNet50, 5 coupes) : plateau. Augmentation forte : pas mieux.
+Pré-entraînement auto-supervisé : \alert{moins bon} avec une seule urne.
+\end{block}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Brique 3 : adapter SAM2 par LoRA}
+\begin{columns}[c]
+\begin{column}{0.4\textwidth}
+\centering
+\begin{tikzpicture}[font=\scriptsize,blk/.style={etape,text width=1.9cm,minimum height=0.8cm}]
+  \node[blk,fill=fLight] (img) at (0,0) {Coupe du scanner};
+  \node[blk,draw=cR3,fill=cR3!12] (enc) at (0,-1.15) {Encodeur d'image\\{\tiny LoRA : 338\,000 param.}};
+  \node[blk,fill=fLight] (mem) at (0,-2.3) {Mémoire\\{\tiny inchangée}};
+  \node[blk,draw=cR3,fill=cR3!12] (dec) at (2.6,-2.3) {Décodeur de masque\\{\tiny LoRA : 47\,000 param.}};
+  \node[blk,fill=fLight,text width=1.2cm] (box) at (2.6,-1.15) {Boîte};
+  \draw[arr] (img) -- (enc); \draw[arr] (enc) -- (mem); \draw[arr] (mem) -- (dec); \draw[arr] (box) -- (dec);
+\end{tikzpicture}
+
+\vspace{0.3em}
+{\tiny\color{fMuted} Rang 8 ; les 80 millions de poids de SAM2.1 b+ restent figés.\\
+2400 coupes hors R1--R3, environ 40\,000 boîtes, 3000 pas.}
+\end{column}
+\begin{column}{0.58\textwidth}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcccc}
+\toprule
+GT plein & SAM2 & Décodeur & Encodeur & Les deux\\
+\midrule
+IoU coupe par coupe & 0,682 & 0,712 & 0,729 & 0,736\\
+Os retrouvés (3D) & \textbf{75} & 70 & 59 & 72\\
+Plafond, boîtes parfaites & \textbf{112} & 108 & & 110\\
+\bottomrule
+\end{tabular}
+
+\vspace{0.6em}
+\begin{block}{Non retenu}
+\scriptsize
+Les masques sont meilleurs coupe par coupe, mais le gain \alert{ne passe pas la propagation} :
+le SAM2 adapté ne fait pas mieux en 3D, même avec des boîtes parfaites.
+\end{block}
+\end{column}
+\end{columns}
+\vspace{0.5em}
+\retenir{On garde le SAM2 d'origine. SAM2 atteint déjà 112 os sur 134 avec de bonnes boîtes :
+la marge est ailleurs.}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Brique 4 : assembler les morceaux sans coller les os}
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+\begin{block}{Fusion avec interdictions}
+\scriptsize
+Deux instances que le U-Net voit \textbf{séparées sur une même coupe clé} (sans contact,
+écartées d'au moins 10 px) ne peuvent plus être réunies, même par une chaîne. Les unions
+sont faites de la plus sûre à la moins sûre.\\[0.2em]
+De 23 à 30 os ; la part du volume prise dans des mélanges passe de \textbf{54\,\% à 12\,\%}.
+\end{block}
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize,o/.style={circle,minimum size=6mm,font=\scriptsize\bfseries,text=white}]
+  \node[o,fill=cA] (A) at (0,0) {A}; \node[o,fill=cA!60] (B) at (2,0) {B}; \node[o,fill=cR3] (C) at (4,0) {C};
+  \draw[thick,cB] (A) -- node[above,font=\tiny]{même os} (B);
+  \draw[thick,cB,dashed] (B) -- node[above,font=\tiny]{recouvrement} (C);
+  \draw[thick,fAlert] (A) to[bend right=25] node[below,font=\tiny]{interdit : vus séparés} (C);
+\end{tikzpicture}
+\end{center}
+\end{column}
+\begin{column}{0.46\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[xbar,bar width=3.5mm,width=5.4cm,height=3.2cm,xmin=0,xmax=100,
+    symbolic y coords={s,f,a},ytick=data,
+    yticklabels={{séparation parfaite},{fusion parfaite},{pipeline}},
+    yticklabel style={font=\scriptsize},nodes near coords,nodes near coords style={font=\scriptsize\bfseries},
+    axis lines*=left,xticklabel style={font=\tiny},enlarge y limits=0.3,
+    title={\scriptsize\bfseries Plafonds (os retrouvés sur 134)}]
+  \addplot[fill=fBlue!75,draw=none] coordinates {(88,s) (62,f) (54,a)};
+\end{axis}
+\end{tikzpicture}
+
+\footnotesize
+Une fusion parfaite ne rapporterait que 8 os ; séparer les objets mélangés en rapporterait
+\alert{34}. SAM2 rend souvent un bon masque qui englobe deux ou trois os voisins.
+\end{column}
+\end{columns}
+\vspace{0.3em}
+\retenir{Le gros de la marge est dans la \textbf{séparation} des objets mélangés, pas dans la fusion.}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Brique 4 : pré-fusion et séparation 3D}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{Pré-fusion hiérarchique, avant SAM2}
+\scriptsize
+Sur chaque coupe clé, on regroupe les instances voisines dont la frontière ressemble à
+l'intérieur d'un os (critère \textbf{relatif} sur le cœur, seuil 0,6). Moins de fragments
+donnés à SAM2. De 54 à \textbf{60} os.
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{Séparation 3D, après la fusion}
+\scriptsize
+Dans chaque objet, on cherche les cœurs du U-Net en 3D. S'il y en a au moins deux, l'objet est
+recoupé (watershed), si chaque morceau fait $\geq 3000$ voxels. De 60 à \textbf{69} os ;
+objets mélangés de 26 à 18.
+\end{block}
+\end{column}
+\end{columns}
+\vspace{0.4em}
+\centering
+\vue{0.2\textwidth}{GT plein}{gt_plein.png}\hspace{0.4em}
+\vue{0.2\textwidth}{Fusion revue (54)}{v4_os.png}\hspace{0.4em}
+\vue{0.2\textwidth}{+ pré-fusion (60)}{v5_os.png}\hspace{0.4em}
+\vue{0.2\textwidth}{\color{fBlue}+ séparation 3D (69)}{v6_os.png}\\[2pt]
+{\tiny\color{fMuted} Même coupe de R1. Un os retrouvé garde la couleur qu'il a dans le GT plein.}
+\source{Non retenu : recoller selon l'intensité du scanner au contact (AUC 0,47 à 0,57, pas mieux que le hasard).}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Brique 5 : un os retrouvé n'est pas forcément cohérent en 3D}
+\begin{columns}[T]
+\begin{column}{0.52\textwidth}
+\footnotesize
+\begin{itemize}\setlength{\itemsep}{0.3em}
+  \item Le critère \og os retrouvé\fg{} accepte un os coloré pour moitié d'un objet et pour
+        moitié d'un autre : en faisant défiler les coupes, il \alert{change de couleur}.
+  \item Après les briques 1, 2 et 4 : \textbf{75 os retrouvés, mais 41 propres} ;
+        124 changements d'identité.
+  \item La forme est régulière (Dice entre coupes voisines 0,88, comme le GT : 0,87).
+        Les changements tombent surtout \textbf{sur les coupes clés}, où SAM2 repart.
+\end{itemize}
+\end{column}
+\begin{column}{0.44\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[xbar,bar width=3.5mm,width=5.2cm,height=3.6cm,xmin=0,xmax=100,
+    symbolic y coords={d,s,i,a},ytick=data,
+    yticklabels={{les deux parfaites},{séparation parfaite},{identité parfaite},{pipeline}},
+    yticklabel style={font=\scriptsize},nodes near coords,nodes near coords style={font=\scriptsize\bfseries},
+    axis lines*=left,xticklabel style={font=\tiny},enlarge y limits=0.2,
+    title={\scriptsize\bfseries Plafonds en os propres (sur 134)}]
+  \addplot[fill=cB!80,draw=none] coordinates {(81,d) (57,s) (55,i) (41,a)};
+\end{axis}
+\end{tikzpicture}
+\end{column}
+\end{columns}
+\vspace{0.5em}
+\retenir{L'identité et la séparation doivent être corrigées \textbf{ensemble} : chacune seule
+plafonne vers 55 os propres, les deux ensemble à 81.}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Brique 5 : frontières apprises et raccord en Z}
+\begin{columns}[T]
+\begin{column}{0.46\textwidth}
+\footnotesize
+\begin{itemize}\setlength{\itemsep}{0.3em}
+  \item \textbf{Frontière entre os} : un second petit U-Net apprend les voxels où deux os se
+        touchent. Il repère les vrais contacts mieux que le cœur (AUC 0,89 / 0,82 contre
+        0,83 / 0,71 sur R1 / R2). Les objets sont recoupés le long de ces frontières.
+  \item \textbf{Raccord en Z} : deux objets qui se passent le relais d'une coupe à la
+        suivante sont réunis, sauf s'ils sont vus séparés sur une même coupe.
+  \item \textbf{Suivi continu par SAM2} (une identité par os, recalée aux coupes clés) :
+        garde mieux l'identité, mais les os débordent sur leurs voisins.
+\end{itemize}
+\end{column}
+\begin{column}{0.52\textwidth}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lcccc}
+\toprule
+R1 + R2 (134 os) & Propres & Retrouvés & Chang. & VOI m.\\
+\midrule
+Avant la brique 5 & 41 & 75 & 124 & 1,09\\
+Suivi continu & 46 & 72 & 94 & 1,21\\
++ frontières & 43 & 80 & 127 & 1,06\\
+\textbf{+ frontières + raccord} & \textbf{46} & \textbf{80} & \textbf{102} & \textbf{1,06}\\
+\bottomrule
+\end{tabular}
+\end{column}
+\end{columns}
+\vspace{0.5em}
+\retenir{Retenu : frontières puis raccord. Les frontières améliorent déjà les deux mesures ; le
+raccord ajoute 3 os propres et retire 25 changements d'identité sans perdre d'os. Le suivi
+continu retrouve moins d'os : non retenu.}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Pipeline final et pipeline de l'équipe}
+\centering
+\scriptsize
+\begin{tabular}{>{\bfseries}l p{4.6cm} p{5.6cm}}
+\toprule
+Étape & Version de l'équipe & Pipeline final\\
+\midrule
+U-Net des prompts & petit U-Net, GT brut & même architecture, \textbf{GT plein}\\
+Pré-fusion & aucune & regroupement hiérarchique (seuil relatif 0,6)\\
+SAM2 & SAM2.1, boîtes & inchangé\\
+Assemblage & en chaîne (contact, IoU $\geq 0{,}5$) & \textbf{interdictions}, IoU $\geq 0{,}3$, du plus sûr au moins sûr\\
+Séparation 3D & aucune & cœurs 3D, puis \textbf{frontières} prédites par un second U-Net\\
+Raccord en Z & aucun & réunit deux objets qui se passent le relais\\
+\bottomrule
+\end{tabular}
+
+\vspace{0.6em}
+\begin{tikzpicture}
+\begin{axis}[ybar,bar width=6.5mm,width=13.5cm,height=3.9cm,ymin=0,ymax=150,
+    symbolic x coords={v0,v1,v2,v3,v4,v5,v6,v7,v8},xtick=data,
+    xticklabels={{Équipe},{Interdictions},{ResNet34},{GT plein},{Fusion\\revue},{Pré-fusion},{Séparation\\3D},{Petit\\U-Net},{Frontières\\+ raccord}},
+    xticklabel style={align=center,font=\tiny},ylabel={\tiny os retrouvés, R1 + R2},
+    yticklabel style={font=\tiny},axis lines*=left,ymajorgrids,grid style={fMuted!15},
+    nodes near coords,nodes near coords style={font=\tiny\bfseries},enlarge x limits=0.06]
+  \addplot[fill=fBlue!80,draw=none] coordinates {(v0,23) (v1,30) (v2,35) (v3,47) (v4,54) (v5,60) (v6,69) (v7,75) (v8,80)};
+  \draw[dashed,fMuted] (axis cs:v0,134) -- (axis cs:v8,134);
+  \node[anchor=south east,font=\tiny,text=fMuted] at (axis cs:v8,134) {134 gros os};
+  \draw[dashed,cB] (axis cs:v0,112) -- (axis cs:v8,112);
+  \node[anchor=south west,font=\tiny,text=cB] at (axis cs:v0,112) {112 : SAM2 avec des boîtes parfaites};
+\end{axis}
+\end{tikzpicture}
+\source{Chaque barre est une version du pipeline, dans l'ordre où elle a été obtenue.}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Résultats : régions de réglage et région de contrôle}
+\begin{columns}[c]
+\begin{column}{0.5\textwidth}
+\centering
+\scriptsize
+\begin{tabular}{lcc}
+\toprule
+R1 + R2 (134 gros os) & Équipe & Final\\
+\midrule
+Os retrouvés & 23 & \textbf{80}\\
+Os propres en 3D & 19 & \textbf{46}\\
+VOI merge & 3,13 & \textbf{1,06}\\
+\bottomrule
+\end{tabular}
+
+\vspace{0.6em}
+\begin{tabular}{lcc}
+\toprule
+\textcolor{cR3}{\textbf{R3}} (42 gros os), une mesure & Équipe & Final\\
+\midrule
+Os retrouvés & 11 & \textbf{26}\\
+Os propres en 3D & 10 & \textbf{21}\\
+Os coupés / objets mélangés & 0 / 2 & 1 / 4\\
+VOI merge & 2,23 & \textbf{0,50}\\
+\bottomrule
+\end{tabular}
+\end{column}
+\begin{column}{0.48\textwidth}
+\centering
+\vue{0.48\linewidth}{Version de l'équipe}{equipe_r1.png}\hfill
+\vue{0.48\linewidth}{\color{fBlue}Pipeline final}{finale_r1.png}\\[2pt]
+{\tiny\color{fMuted} Même coupe de R1 (napari). À gauche, de longues chaînes traversent
+plusieurs os ; à droite, chaque os a son propre objet.}
+\end{column}
+\end{columns}
+\vspace{0.6em}
+\retenir{Sur R3, jamais utilisée pour les réglages, les os retrouvés et les os propres font plus
+que doubler : le gain ne tient pas à un ajustement sur R1 et R2.}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{L'urne SP141 entière}
+\begin{columns}[c]
+\begin{column}{0.4\textwidth}
+\centering
+\includegraphics[width=0.95\linewidth]{urne_finale.png}\\[2pt]
+{\tiny\color{fMuted} Coupe 350 sur 640, une couleur par objet.}
+\end{column}
+\begin{column}{0.56\textwidth}
+\footnotesize
+\begin{itemize}\setlength{\itemsep}{0.35em}
+  \item Le pipeline final tourne sur tout le volume $640^3$ en \textbf{environ une heure}
+        sur un GPU (environ 4 minutes par région).
+  \item \textbf{165 gros os retrouvés} : 140 avec un objet propre, 25 avec un objet qui déborde ;
+        116 manqués.
+  \item Les U-Net ont appris sur le reste de cette urne : ce chiffre est optimiste. Le chiffre
+        de référence reste celui de R3.
+  \item Deux vidéos napari font défiler les coupes : R1 (équipe et final côte à côte) et
+        l'urne entière.
+\end{itemize}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Une seconde urne : SP402, sans réentraînement}
+\begin{columns}[c]
+\begin{column}{0.5\textwidth}
+\centering
+\vue{0.48\linewidth}{GT plein}{sp402_gt.png}\hfill
+\vue{0.48\linewidth}{\color{fBlue}Pipeline final}{sp402_final.png}\\[2pt]
+{\tiny\color{fMuted} SP402, coupe 300 sur 600.}
+\end{column}
+\begin{column}{0.48\textwidth}
+\footnotesize
+Scan ramené à la même taille de voxel que SP141 (325\,µm), mêmes modèles, mêmes réglages.
+
+\vspace{0.3em}
+\centering
+\scriptsize
+\begin{tabular}{lcc}
+\toprule
+& SP402 entière & SP141, R3\\
+\midrule
+Gros os retrouvés & 83 / 366 (23\,\%) & 26 / 42 (62\,\%)\\
+Os propres en 3D & 20 (5\,\%) & 21 (50\,\%)\\
+VOI merge & 1,85 & 0,50\\
+\bottomrule
+\end{tabular}
+
+\vspace{0.3em}
+\raggedright
+\footnotesize
+Les os ont la même taille dans les deux urnes. Mais \alert{la moitié de ce que le pipeline prend
+pour de l'os n'est pas dans l'annotation} (49\,\% de voxels justes, 80\,\% sur SP141), et les os
+sont découpés en morceaux plus petits.
+\end{column}
+\end{columns}
+\vspace{0.4em}
+\retenir{Le pipeline ne généralise pas encore à une nouvelle urne. Sur la coupe, une partie des
+faux positifs ressemble à des fragments non annotés, une autre suit la paroi : à vérifier.}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Bilan et prochaines étapes}
+\begin{columns}[T]
+\begin{column}{0.32\textwidth}
+\begin{block}{Résultats}
+\footnotesize
+\begin{itemize}\setlength{\itemsep}{0.15em}
+  \item Pipeline \textbf{automatique} : ni prompt ni annotation sur la zone traitée.
+  \item R1 + R2 : de 23 à \textbf{80} os retrouvés, de 19 à \textbf{46} os propres.
+  \item R3 (une mesure) : de 11 à \textbf{26} et de 10 à \textbf{21}.
+  \item Leviers : GT plein, séparation des objets mélangés, frontières apprises.
+\end{itemize}
+\end{block}
+\end{column}
+\begin{column}{0.32\textwidth}
+\begin{block}{Limites}
+\footnotesize
+\begin{itemize}\setlength{\itemsep}{0.15em}
+  \item Écart au plafond de 81 os propres ; 102 changements d'identité.
+  \item Environ 40\,\% des gros os manqués.
+  \item \alert{Une seule urne pour apprendre} : 23\,\% d'os retrouvés sur SP402.
+\end{itemize}
+\end{block}
+\end{column}
+\begin{column}{0.32\textwidth}
+\begin{block}{Prochaines étapes}
+\footnotesize
+\begin{enumerate}\setlength{\itemsep}{0.15em}
+  \item SP402 : vérifier si l'annotation est complète, puis réentraîner avec une partie de
+        l'urne.
+  \item Vérifier la cohérence selon les axes Y et X.
+  \item Tester les poids MedSAM2.
+  \item Livrable : un dépôt unique, lançable sur un nouveau volume.
+\end{enumerate}
+\end{block}
+\end{column}
+\end{columns}
+\vspace{0.6em}
+\retenir{Le U-Net trouve les os, SAM2 en fait des objets 3D, la gestion des labels les sépare
+et garde leur identité. La prochaine marche est la généralisation à d'autres urnes.}
+\end{frame}
+
+\end{document}
