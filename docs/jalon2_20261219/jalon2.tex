@@ -197,44 +197,48 @@ organisé la suite en cinq briques, chacune portant sur une partie du pipeline.}
 \begin{column}{0.5\textwidth}
 \centering
 \begin{tikzpicture}
-\begin{axis}[xbar,bar width=4mm,scale only axis,width=3.2cm,height=1.15cm,xmin=0,xmax=140,
-    symbolic y coords={plein,brut},ytick=data,yticklabels={GT plein,GT brut},
-    yticklabel style={font=\scriptsize,text width=2.3cm,align=right},nodes near coords,nodes near coords style={font=\scriptsize\bfseries},
+\begin{axis}[xbar,bar width=4mm,scale only axis,width=3.2cm,height=0.95cm,xmin=0,xmax=140,
+    symbolic y coords={plein,brut},ytick=data,yticklabels={compté contre GT plein,compté contre GT brut},
+    yticklabel style={font=\scriptsize,text width=2.9cm,align=right},nodes near coords,nodes near coords style={font=\scriptsize\bfseries},
     axis lines*=left,xticklabel style={font=\tiny},enlarge y limits=0.5,
-    title={\scriptsize\bfseries Plafond de SAM2 (boîtes parfaites)}]
+    title={\scriptsize\bfseries SAM2 seul, boîtes parfaites : os retrouvés en 3D}]
   \addplot[fill=cR3!80,draw=none] coordinates {(112,plein) (49,brut)};
 \end{axis}
 \end{tikzpicture}
 
 \begin{tikzpicture}
-\begin{axis}[xbar,bar width=4mm,scale only axis,width=3.2cm,height=1.15cm,xmin=0,xmax=60,
-    symbolic y coords={c,a},ytick=data,yticklabels={appris sur GT plein,appris sur GT brut},
-    yticklabel style={font=\scriptsize,text width=2.3cm,align=right},nodes near coords={\pgfmathprintnumber{\pgfplotspointmeta}\,\%},
+\begin{axis}[xbar,bar width=4mm,scale only axis,width=3.2cm,height=0.95cm,xmin=0,xmax=60,
+    symbolic y coords={c,a},ytick=data,yticklabels={U-Net appris sur GT plein,U-Net appris sur GT brut},
+    yticklabel style={font=\scriptsize,text width=2.9cm,align=right},nodes near coords={\pgfmathprintnumber{\pgfplotspointmeta}\,\%},
     nodes near coords style={font=\scriptsize\bfseries},axis lines*=left,
     xticklabel style={font=\tiny},enlarge y limits=0.5,
-    title={\scriptsize\bfseries Boîtes correctes sur les coupes clés}]
+    title={\scriptsize\bfseries Boîtes du U-Net qui encadrent bien un os}]
   \addplot[fill=fBlue!75,draw=none] coordinates {(48,c) (8,a)};
 \end{axis}
 \end{tikzpicture}
+
+\vue{0.24\linewidth}{GT plein}{gt_plein.png}\hspace{0.4em}
+\vue{0.24\linewidth}{U-Net brut}{v2_os.png}\hspace{0.4em}
+\vue{0.24\linewidth}{U-Net plein}{v3_os.png}
 \end{column}
 \begin{column}{0.48\textwidth}
-\footnotesize
-\begin{itemize}\setlength{\itemsep}{0.3em}
-  \item \textbf{SAM2 n'est pas le facteur limitant} : avec des boîtes parfaites, 112 os sur 134.
-  \item \textbf{Les boîtes sont mauvaises} : appris sur le GT brut, le U-Net reproduit les
-        cavités des os spongieux et les découpe. 8\,\% des boîtes encadrent un os entier.
+\scriptsize
+\begin{itemize}\setlength{\itemsep}{0.25em}
+  \item \textbf{Deux mesures différentes.} En haut, on teste \textbf{SAM2 seul} : ses boîtes sont
+        tirées de l'annotation. En bas, on teste \textbf{le U-Net} : la part de ses boîtes qui
+        encadrent un os entier.
+  \item \textbf{SAM2 n'est pas le facteur limitant} : avec des boîtes parfaites, il retrouve
+        112 os sur 134. Compté contre le GT brut, 49 seulement : ses masques pleins y sont
+        pénalisés par les cavités des os spongieux.
+  \item \textbf{Le U-Net appris sur le GT brut} reproduit ces cavités et découpe les os :
+        8\,\% de boîtes correctes, contre 48\,\% appris sur le GT plein.
   \item \textbf{Choix} : le U-Net apprend sur le \textbf{GT plein}, le scanner d'entrée reste brut.
 \end{itemize}
-\vspace{0.3em}
-\centering
-\vue{0.25\linewidth}{GT plein}{gt_plein.png}\hspace{0.5em}
-\vue{0.25\linewidth}{U-Net brut}{v2_os.png}\hspace{0.5em}
-\vue{0.25\linewidth}{U-Net plein}{v3_os.png}
+\vspace{0.6em}
+\retenir{\scriptsize Pipeline complet : de 35 à 47 os retrouvés, le plus gros gain obtenu par un seul changement.}
 \end{column}
 \end{columns}
-\vspace{0.1em}
-\retenir{Plus gros gain obtenu par un seul changement : de 35 à 47 os retrouvés.}
-\source{Boîtes correctes : IoU de boîte $\geq 0{,}7$, 539 sections d'os des coupes clés de R1 et R2.}
+\source{Boîte correcte : IoU de boîte $\geq 0{,}7$ avec l'os du GT plein, sur 539 sections d'os des coupes clés de R1 et R2.}
 \end{frame}
 
 % ---------------------------------------------------------------------------
@@ -296,16 +300,19 @@ Pré-entraînement auto-supervisé : \alert{moins bon} avec une seule urne.
 \begin{column}{0.58\textwidth}
 \centering
 \scriptsize
-\setlength{\tabcolsep}{4pt}
+\setlength{\tabcolsep}{3.5pt}
 \begin{tabular}{lcccc}
 \toprule
-GT plein & SAM2 & Décodeur & Encodeur & Les deux\\
+ & \shortstack{SAM2\\d'origine} & \shortstack{LoRA\\décodeur} & \shortstack{LoRA\\encodeur} & \shortstack{LoRA\\les deux}\\
 \midrule
-IoU coupe par coupe & 0,682 & 0,712 & 0,729 & 0,736\\
-Os retrouvés (3D) & \textbf{75} & 70 & 59 & 72\\
-Plafond, boîtes parfaites & \textbf{112} & 108 & & 110\\
+IoU d'un masque, par coupe & 0,682 & 0,712 & 0,729 & 0,736\\
+Os retrouvés en 3D & \textbf{75} & 70 & 59 & 72\\
+Os retrouvés, boîtes parfaites & \textbf{112} & 108 & -- & 110\\
 \bottomrule
 \end{tabular}
+
+{\tiny\color{fMuted} Colonnes : partie de SAM2 où les matrices LoRA sont ajoutées (schéma de gauche).
+Ligne 2 : pipeline complet ; ligne 3 : boîtes tirées de l'annotation. Cible : GT plein. -- : non mesuré.\par}
 
 \vspace{0.6em}
 \begin{block}{Non retenu}
